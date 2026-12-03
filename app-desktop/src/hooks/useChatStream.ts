@@ -47,6 +47,7 @@ interface UseChatStreamOptions {
   setSessions: Dispatch<SetStateAction<Session[]>>;
   loadSessions: () => Promise<Session[]>;
   setFileRefreshTick: Dispatch<SetStateAction<number>>;
+  onToolCall?: (tool: string, result: string, sessionId: string | null) => void;
 }
 
 export function useChatStream({
@@ -55,6 +56,7 @@ export function useChatStream({
   setSessions,
   loadSessions,
   setFileRefreshTick,
+  onToolCall,
 }: UseChatStreamOptions) {
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   // IDs of conversations with a send in flight ("" for a brand-new one
@@ -226,6 +228,7 @@ export function useChatStream({
       notifyCompletion: (text) => {
         notifyIfBackground("Triton a terminé", text);
       },
+      onToolCall,
     });
   }
 
