@@ -1,5 +1,8 @@
+from typing import Any, cast
+
 import pytest
 from fastapi.testclient import TestClient
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 import server
 from triton.deployment import DeploymentProfile, WebAuthConfig
@@ -102,3 +105,34 @@ def test_limiter_defaults(monkeypatch):
     limiter = load_login_rate_limiter()
 
     assert (limiter.max_attempts, limiter.window_seconds) == (5, 900)
+
+
+def _proxied_login(client: TestClient, password: str, forwarded_for: str):
+    return client.post(
+        "/auth/login",
+        json={"username": "admin", "password": password},
+        headers={"X-Forwarded-For": forwarded_for},
+    )
+
+
+def _behind_proxy(trusted_hosts: str) -> TestClient:
+    proxied = ProxyHeadersMiddleware(cast(Any, server.app), trusted_hosts=trusted_hosts)
+    return TestClient(cast(Any, proxied))
+
+
+def test_limiter_keys_on_the_forwarded_client_from_a_trusted_proxy(web_client):
+    with _behind_proxy("testclient") as client:
+        attacker = [_proxied_login(client, "wrong", "203.0.113.5").status_code for _ in range(4)]
+        other_user = _proxied_login(client, "password", "198.51.100.7")
+
+    assert attacker == [401, 401, 401, 429]
+    assert other_user.status_code == 200
+
+
+def test_limiter_ignores_forwarded_headers_from_an_untrusted_peer(web_client):
+    with _behind_proxy("127.0.0.1") as client:
+        statuses = [
+            _proxied_login(client, "wrong", f"203.0.113.{index}").status_code for index in range(4)
+        ]
+
+    assert statuses == [401, 401, 401, 429]
