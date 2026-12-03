@@ -10,6 +10,8 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
+from urllib.parse import unquote, urlparse
 
 from openai.types.chat import ChatCompletionToolParam
 
@@ -58,16 +60,15 @@ def invoke_tool(tool: Tool, name: str, args: dict[str, object], session_id: str)
 # path/directory arguments to confine to the active project's folder when
 # a conversation, subagent, or multi-agent subtask is scoped to one, and
 # the complete set of tools enforce_project_sandbox blocks outright when
-# there's no project at all. MCP-sourced tools (unknown schemas) are
-# deliberately not covered here and remain unrestricted - a separate,
-# pre-existing gap.
+# there's no project at all. MCP-sourced tools (unknown schemas) aren't
+# listed here: _enforce_mcp_sandbox inspects their arguments instead.
 #
 # run_shell/run_tests/run_code only get a `directory` check here, not a
 # command-content one: this confines their *starting* directory to the
 # project. A command that does `cd .. && rm -rf` would still reach outside
 # on this check alone - on macOS that gap is closed one level down, in
-# process.py's _run_confined (a real sandbox-exec/Seatbelt confinement);
-# Linux/Windows have no equivalent and keep only this directory check.
+# process.py's _run_confined (sandbox-exec on macOS, bubblewrap on Linux
+# when available); Windows keeps only this directory check.
 SANDBOXED_PATH_ARGS: dict[str, list[str]] = {
     "read_file": ["path"],
     "list_files": ["directory"],
@@ -166,6 +167,81 @@ def _enforce_edit_file_sandbox(args: dict[str, object], root: Path) -> str | Non
     return None
 
 
+MCP_TOOL_PREFIX = "mcp__"
+
+_MCP_PATH_KEY_TOKENS = {
+    "path",
+    "paths",
+    "filepath",
+    "file",
+    "files",
+    "filename",
+    "filenames",
+    "dir",
+    "dirs",
+    "directory",
+    "directories",
+    "folder",
+    "root",
+    "cwd",
+    "target",
+    "source",
+    "destination",
+    "dest",
+    "uri",
+    "uris",
+}
+
+
+def _key_suggests_path(key: str) -> bool:
+    words = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", key).lower()
+    return any(token in _MCP_PATH_KEY_TOKENS for token in re.split(r"[^a-z0-9]+", words))
+
+
+def _value_looks_like_path(value: str) -> bool:
+    if "\n" in value:
+        return False
+    return (
+        value.startswith(("/", "~", "file://"))
+        or Path(value).is_absolute()
+        or "../" in value
+        or "..\\" in value
+        or value == ".."
+    )
+
+
+def _mcp_string_error(key: str, value: str, root: Path) -> str | None:
+    if not value:
+        return None
+    if not (_key_suggests_path(key) or _value_looks_like_path(value)):
+        return None
+    if value.startswith("file://"):
+        raw_path = unquote(urlparse(value).path)
+    elif "://" in value:
+        return None
+    else:
+        raw_path = value
+    candidate = Path(raw_path).expanduser()
+    resolved = candidate.resolve() if candidate.is_absolute() else (root / candidate).resolve()
+    return _path_error(value, resolved, root)
+
+
+def _enforce_mcp_sandbox(value: object, root: Path, key: str = "") -> str | None:
+    if isinstance(value, str):
+        return _mcp_string_error(key, value, root)
+    if isinstance(value, dict):
+        for child_key, child in cast(dict[object, object], value).items():
+            error = _enforce_mcp_sandbox(child, root, str(child_key))
+            if error is not None:
+                return error
+    elif isinstance(value, list):
+        for child in cast(list[object], value):
+            error = _enforce_mcp_sandbox(child, root, key)
+            if error is not None:
+                return error
+    return None
+
+
 # a small, non-bypassable hard denylist of catastrophic run_shell commands -
 # inspired by yc-software/qm, whose most permissive ("Dangerous") posture
 # still keeps a short hard-deny list that applies regardless of posture.
@@ -229,6 +305,11 @@ def enforce_project_sandbox(
     denylist_error = _check_hard_denylist(name, args)
     if denylist_error is not None:
         return denylist_error
+
+    if name.startswith(MCP_TOOL_PREFIX):
+        if project is None or remote_workspace:
+            return None
+        return _enforce_mcp_sandbox(args, Path(project.folder_path).resolve())
 
     is_filesystem_tool = name == "edit_file" or name in SANDBOXED_PATH_ARGS
     if not is_filesystem_tool:

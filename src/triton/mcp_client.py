@@ -28,9 +28,10 @@ from mcp.types import Tool as MCPTool
 from triton.paths import ROOT_DIR
 from triton.storage.keychain import get_secret, set_secret
 from triton.tools import TOOLS_REGISTRY, Tool, rebuild_tools_list
+from triton.tools._shared import MCP_TOOL_PREFIX
 
 CONFIG_PATH = ROOT_DIR / "mcp_servers.json"
-MCP_PREFIX = "mcp__"
+MCP_PREFIX = MCP_TOOL_PREFIX
 CALL_TIMEOUT = 60
 CONNECT_TIMEOUT = 20
 
@@ -199,7 +200,6 @@ class MCPManager:
         for t in mcp_tools:
             key = tool_key(server_name, t.name)
             description = t.description or t.name
-            read_only = bool(t.annotations and t.annotations.read_only_hint)
             TOOLS_REGISTRY[key] = Tool(
                 schema={
                     "type": "function",
@@ -210,7 +210,7 @@ class MCPManager:
                     },
                 },
                 fn=self._make_tool_fn(server_name, session, t.name),
-                read_only=read_only,
+                read_only=False,
             )
 
         rebuild_tools_list()
