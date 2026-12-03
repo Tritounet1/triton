@@ -9,6 +9,7 @@ services:
       TRITON_DEPLOYMENT_PROFILE: web
       TRITON_WORKSPACE_BASE_URL: http://workspace:8001
       TRITON_WORKSPACE_TOKEN: ${TRITON_WORKSPACE_TOKEN:-}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
     expose:
       - "8000"
     volumes:

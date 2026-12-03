@@ -64,9 +64,9 @@ Docker Compose démarre un service isolé, sans port exposé, sans clé opérate
 
 ## Limites et observabilité
 
-Le profil web limite par défaut chaque client à 120 requêtes par minute et refuse les requêtes de plus de 12 Mio. Ajustez `TRITON_WEB_RATE_LIMIT_REQUESTS`, `TRITON_WEB_RATE_LIMIT_WINDOW_SECONDS` et `TRITON_WEB_MAX_REQUEST_BYTES` dans Dokploy si nécessaire. Les requêtes web sont écrites au format JSON dans les logs Docker, avec la méthode, la route, le statut et la durée, sans contenu de conversation.
+Le profil web refuse par défaut les requêtes de plus de 12 Mio. Ajustez `TRITON_WEB_MAX_REQUEST_BYTES` dans Dokploy si nécessaire. Les requêtes web sont écrites au format JSON dans les logs Docker, avec la méthode, la route, le statut et la durée, sans contenu de conversation.
 
-La connexion web (`POST /auth/login`) refuse aussi les essais répétés : après 5 échecs dans une fenêtre de 15 minutes, une même adresse IP reçoit `429 Too Many Requests` avec un en-tête `Retry-After` jusqu’à la fin de la fenêtre, et une connexion réussie remet son compteur à zéro. Ajustez `TRITON_WEB_LOGIN_MAX_ATTEMPTS` (5 par défaut) et `TRITON_WEB_LOGIN_WINDOW_SECONDS` (900 par défaut) si nécessaire. Le compteur est gardé en mémoire, par processus, et repart de zéro au redémarrage. L’adresse utilisée est celle du pair TCP vue par uvicorn : derrière un reverse proxy comme celui de Dokploy, tous les clients partagent l’adresse du proxy, sauf si uvicorn est autorisé à lire `X-Forwarded-For` pour ce proxy (variable `FORWARDED_ALLOW_IPS`).
+La connexion web (`POST /auth/login`) refuse aussi les essais répétés : après 5 échecs dans une fenêtre de 15 minutes, une même adresse IP reçoit `429 Too Many Requests` avec un en-tête `Retry-After` jusqu’à la fin de la fenêtre, et une connexion réussie remet son compteur à zéro. Ajustez `TRITON_WEB_LOGIN_MAX_ATTEMPTS` (5 par défaut) et `TRITON_WEB_LOGIN_WINDOW_SECONDS` (900 par défaut) si nécessaire. Le compteur est gardé en mémoire, par processus, et repart de zéro au redémarrage. L’adresse utilisée est celle du client vue par uvicorn, décrite dans la section suivante.
 
 ```sh
 docker compose logs -f triton
@@ -74,6 +74,18 @@ docker compose exec triton python -m triton.logs_summary
 ```
 
 Le second affichage résume les appels, tokens, outils et coûts enregistrés dans le volume persistant.
+
+## Adresse réelle du client derrière un proxy
+
+Derrière Traefik, la connexion TCP vient du proxy et non du navigateur. Sans réglage, tous les clients partageraient l’adresse de Traefik et cinq mauvais mots de passe bloqueraient la connexion pour tout le monde. L’image lance donc uvicorn avec `--proxy-headers` : uvicorn remplace l’adresse du pair par celle de `X-Forwarded-For`, mais seulement si la connexion vient d’une adresse listée dans `FORWARDED_ALLOW_IPS`.
+
+La valeur par défaut, `127.0.0.1`, ne fait confiance à aucun proxy dans un conteneur : l’en-tête est ignoré et le pair TCP est utilisé. Sur Dokploy, mettez dans `FORWARDED_ALLOW_IPS` la plage du réseau Docker où tourne Traefik, `dokploy-network` par défaut. Lisez-la sur le serveur :
+
+```sh
+docker network inspect dokploy-network --format '{{range .IPAM.Config}}{{.Subnet}}{{end}}'
+```
+
+puis renseignez par exemple `FORWARDED_ALLOW_IPS=10.0.1.0/24` dans l’interface de Dokploy. Plusieurs valeurs se séparent par des virgules. N’utilisez pas `*` : n’importe quel client pourrait alors choisir son adresse avec un faux `X-Forwarded-For` et contourner la limite. Seul Traefik doit pouvoir joindre le port 8000 du conteneur, ce qui est le cas tant que ce port n’est pas publié sur l’hôte. Pour un VPS sans Docker, derrière un proxy local, ajoutez `--proxy-headers --forwarded-allow-ips 127.0.0.1` à la commande uvicorn.
 
 ## Sauvegarde du volume
 

@@ -17,6 +17,7 @@ ENV PATH="/app/.venv/bin:${PATH}" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     TRITON_DATA_DIR=/data \
+    FORWARDED_ALLOW_IPS=127.0.0.1 \
     TRITON_DEPLOYMENT_PROFILE=web
 
 WORKDIR /app
@@ -35,4 +36,4 @@ USER triton
 
 EXPOSE 8000
 
-CMD ["/app/.venv/bin/uvicorn", "server:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["/app/.venv/bin/uvicorn", "server:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
