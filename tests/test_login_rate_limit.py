@@ -155,3 +155,26 @@ def test_login_accepts_matching_non_ascii_credentials(monkeypatch, web_client):
     response = web_client.post("/auth/login", json={"username": "admïn", "password": "pässwörd"})
 
     assert response.status_code == 200
+
+
+def test_limiter_prunes_expired_entries_once_it_tracks_too_many_clients(clock):
+    limiter = LoginRateLimiter(max_attempts=2, window_seconds=60, clock=clock, prune_threshold=3)
+    for host in ("10.0.0.1", "10.0.0.2", "10.0.0.3"):
+        limiter.record_failure(host)
+    clock.now += 60
+    limiter.record_failure("10.0.0.4")
+
+    assert len(limiter._attempts) == 1
+    assert limiter.retry_after("10.0.0.4") is None
+
+
+def test_limiter_keeps_active_entries_when_pruning(clock):
+    limiter = LoginRateLimiter(max_attempts=1, window_seconds=60, clock=clock, prune_threshold=2)
+    limiter.record_failure("10.0.0.1")
+    clock.now += 30
+    limiter.record_failure("10.0.0.2")
+    clock.now += 30
+    limiter.record_failure("10.0.0.3")
+
+    assert set(limiter._attempts) == {"10.0.0.2", "10.0.0.3"}
+    assert limiter.retry_after("10.0.0.2") == 30
