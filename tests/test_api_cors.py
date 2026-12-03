@@ -73,3 +73,13 @@ def test_sidecar_token_rejects_requests_without_the_matching_header(monkeypatch)
     assert denied.status_code == 401
     assert accepted.status_code == 200
     assert preflight.status_code == 200
+
+
+def test_sidecar_token_rejects_a_non_ascii_header_instead_of_failing(monkeypatch):
+    monkeypatch.setattr(state, "LOCAL_API_TOKEN", "sidecar-secret")
+
+    response = _client().get(
+        "/health", headers={state.LOCAL_API_TOKEN_HEADER.encode(): "sécret".encode()}
+    )
+
+    assert response.status_code == 401

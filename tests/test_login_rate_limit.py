@@ -137,3 +137,21 @@ def test_limiter_ignores_forwarded_headers_from_an_untrusted_peer(web_client):
         ]
 
     assert statuses == [401, 401, 401, 429]
+
+
+def test_login_with_non_ascii_credentials_is_rejected_not_a_server_error(web_client):
+    response = web_client.post("/auth/login", json={"username": "admïn", "password": "pässwörd"})
+
+    assert response.status_code == 401
+
+
+def test_login_accepts_matching_non_ascii_credentials(monkeypatch, web_client):
+    monkeypatch.setattr(
+        state,
+        "WEB_AUTH_CONFIG",
+        WebAuthConfig(username="admïn", password="pässwörd", session_secret="test-secret"),
+    )
+
+    response = web_client.post("/auth/login", json={"username": "admïn", "password": "pässwörd"})
+
+    assert response.status_code == 200

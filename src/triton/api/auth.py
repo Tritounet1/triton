@@ -38,8 +38,8 @@ def web_login(body: WebLoginRequest, request: Request) -> dict[str, bool]:
             429, "too many failed login attempts", headers={"Retry-After": str(retry_after)}
         )
     if not (
-        secrets.compare_digest(body.username, config.username)
-        and secrets.compare_digest(body.password, config.password)
+        secrets.compare_digest(body.username.encode(), config.username.encode())
+        and secrets.compare_digest(body.password.encode(), config.password.encode())
     ):
         limiter.record_failure(client_key)
         raise HTTPException(401, "invalid credentials")
