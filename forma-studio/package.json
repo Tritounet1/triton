@@ -1,0 +1,19 @@
+{
+  "name": "forma-studio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Forma 3D engine service for Triton: MCP over Streamable HTTP, scene renders and hot engine version management.",
+  "type": "module",
+  "main": "server/index.mjs",
+  "scripts": {
+    "start": "node server/index.mjs",
+    "test": "node --test --test-concurrency=1 'test/*.test.mjs'"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "forma-3d": "0.4.2"
+  }
+}
