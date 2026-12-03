@@ -213,7 +213,7 @@ async def require_local_api_token(request: Request, call_next):
         # rejected before it could even be sent.
         if state.LOCAL_API_TOKEN is not None and request.method != "OPTIONS":
             supplied_token = request.headers.get(state.LOCAL_API_TOKEN_HEADER, "")
-            if not secrets.compare_digest(supplied_token, state.LOCAL_API_TOKEN):
+            if not secrets.compare_digest(supplied_token.encode(), state.LOCAL_API_TOKEN.encode()):
                 response = Response(
                     content='{"detail":"local API authentication failed"}',
                     media_type="application/json",
