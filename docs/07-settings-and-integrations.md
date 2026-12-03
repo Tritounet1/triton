@@ -15,6 +15,8 @@ The model catalog (`GET /openrouter/models`) is cached server-side with a short 
 
 An external MCP server (same format as Claude Desktop: `command`/`args`/`env`) dynamically adds its own tools to the model's registry (`mcp_client.py`), manageable from settings (list, add, enable/disable, remove - `GET`/`POST /mcp/servers`, `PUT`/`DELETE /mcp/servers/{name}`).
 
+A server can also be reached over Streamable HTTP: give `url` instead of `command`, plus optional `headers` and `bearer_token` (both stored in the keychain like `env`, never in `mcp_servers.json`). An HTTP server reconnects on its own after a failure. Image content returned by a tool is kept and, when the model accepts images and `PUT /settings/tool_previews` is on, shown to the model (see [Forma integration](10-forma.md)). Built-in servers such as `forma` are listed with `"builtin": true` and can't be changed from here.
+
 A notable implementation detail: the MCP SDK is async, the rest of the harness (tool execution) is synchronous. Rather than rewriting the entire agentic loop as async, a dedicated `asyncio` loop runs in its own thread and hosts every open MCP session; each synchronous tool call submits its coroutine to that loop and waits for the result.
 
 **Known limitation**: only MCP *tools* are used (`list_tools`/`call_tool`) - servers that expose resources or prompts (other primitives of the MCP protocol) aren't leveraged yet.

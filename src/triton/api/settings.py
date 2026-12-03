@@ -14,6 +14,7 @@ from triton.storage.settings import (
     load_max_subtasks,
     load_monthly_budget,
     load_role_model_overrides,
+    load_tool_previews_enabled,
     save_image_model,
     save_max_subtasks,
     save_model,
@@ -22,6 +23,7 @@ from triton.storage.settings import (
     save_openrouter_api_key,
     save_role_model_override,
     save_tavily_api_key,
+    save_tool_previews_enabled,
 )
 from triton.tools import is_tavily_configured
 
@@ -237,3 +239,18 @@ def set_multi_agent_roles(body: MultiAgentRolesUpdate) -> list[MultiAgentRoleMod
 def reset_multi_agent_roles() -> list[MultiAgentRoleModel]:
     save_multi_agent_roles(None)
     return _roles_status()
+
+
+class ToolPreviewsUpdate(BaseModel):
+    enabled: bool
+
+
+@router.get("/settings/tool_previews", tags=["Settings"])
+def get_tool_previews() -> dict[str, bool]:
+    return {"enabled": load_tool_previews_enabled()}
+
+
+@router.put("/settings/tool_previews", tags=["Settings"])
+def set_tool_previews(body: ToolPreviewsUpdate) -> dict[str, bool]:
+    save_tool_previews_enabled(body.enabled)
+    return {"enabled": body.enabled}

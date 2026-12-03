@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
 from triton import mcp_client
-from triton.mcp_client import MCPManager
+from triton.mcp_client import MCPManager, MCPServerConfig
 from triton.paths import ROOT_DIR
 from triton.storage.projects import Project
 from triton.tools import TOOLS_REGISTRY, enforce_project_sandbox
@@ -106,7 +106,7 @@ def test_mcp_tools_are_registered_as_mutating_even_with_read_only_hint():
         annotations=SimpleNamespace(read_only_hint=True),
     )
     try:
-        manager._register_tools("hinted", object(), [tool])  # pyright: ignore[reportPrivateUsage, reportArgumentType]
+        manager._register_tools(MCPServerConfig(name="hinted"), [tool])  # pyright: ignore[reportPrivateUsage, reportArgumentType]
         registered = TOOLS_REGISTRY[mcp_client.tool_key("hinted", "read")]
         assert registered.read_only is False
     finally:

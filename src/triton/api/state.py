@@ -2,7 +2,8 @@ import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from triton.deployment import load_deployment_profile, load_web_auth_config
+from triton.deployment import DeploymentProfile, load_deployment_profile, load_web_auth_config
+from triton.forma import load_forma_config
 from triton.login_rate_limit import load_login_rate_limiter
 from triton.remote_workspaces import load_remote_workspace_config
 from triton.web_runtime import load_web_runtime_config
@@ -18,6 +19,7 @@ WEB_AUTH_CONFIG = load_web_auth_config()
 WEB_RUNTIME_CONFIG = load_web_runtime_config()
 WEB_LOGIN_RATE_LIMITER = load_login_rate_limiter()
 REMOTE_WORKSPACE_CONFIG = load_remote_workspace_config()
+FORMA_CONFIG = load_forma_config() if DEPLOYMENT_PROFILE is DeploymentProfile.WEB else None
 WEB_AUTH_PUBLIC_PATHS = {"/", "/auth/login", "/auth/session", "/health"}
 WEB_FRONTEND_DIR = Path(__file__).resolve().parents[3] / "app-desktop" / "dist"
 

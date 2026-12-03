@@ -20,6 +20,7 @@ from triton.api import (
     background_tasks,
     backup,
     chat,
+    forma,
     images,
     logs,
     mcp,
@@ -36,6 +37,7 @@ from triton.api import (
 )
 from triton.api.scheduler import _scheduled_tasks_poll_loop, _scheduler_stop_event
 from triton.deployment import DeploymentProfile, path_is_allowed
+from triton.forma import FORMA_SERVER_NAME, forma_mcp_config
 from triton.remote_workspaces import (
     RemoteWorkspaceError,
     mcp_session_workspace_id,
@@ -68,6 +70,13 @@ logging.getLogger("uvicorn.access").addFilter(_QuietPollingEndpoints())
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     if state.DEPLOYMENT_PROFILE is DeploymentProfile.DESKTOP:
         mcp_client.manager.connect_all_enabled()
+    if state.FORMA_CONFIG is not None:
+        connection = mcp_client.manager.register_builtin(forma_mcp_config(state.FORMA_CONFIG))
+        if not connection.connected:
+            logging.getLogger("uvicorn").warning(
+                "Forma MCP server not reachable yet (%s), retrying in the background",
+                connection.error,
+            )
     # orchestrator runs and scheduled tasks both work against a remote
     # workspace now too (see agents/orchestrator.py's resolve_workspace), so
     # resuming/polling shouldn't stay desktop-only - unlike
@@ -123,6 +132,8 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     yield
     if agentic_background_work_enabled:
         _scheduler_stop_event.set()
+    if state.FORMA_CONFIG is not None:
+        mcp_client.manager.unregister_builtin(FORMA_SERVER_NAME)
     if state.DEPLOYMENT_PROFILE is DeploymentProfile.DESKTOP:
         mcp_client.manager.disconnect_all()
 
@@ -151,6 +162,11 @@ OPENAPI_TAGS = [
         "description": "Long-running processes started by the model (start_background_task).",
     },
     {"name": "MCP", "description": "Configured MCP servers: list, add, toggle, remove."},
+    {
+        "name": "Forma",
+        "description": "The built-in Forma 3D service (web profile): engine versions and the "
+        "scenes saved for each conversation.",
+    },
     {
         "name": "Scheduled Tasks",
         "description": "Recurring prompts (hourly/daily/weekly), each resent into its own "
@@ -318,6 +334,7 @@ def create_app() -> FastAPI:
     app.include_router(search.router)
     app.include_router(snapshots.router)
     app.include_router(mcp.router)
+    app.include_router(forma.router)
     app.include_router(scheduled_tasks.router)
     app.include_router(projects.router)
     app.include_router(agents.router)

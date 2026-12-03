@@ -38,6 +38,20 @@ def test_workspace_runner_requires_a_private_token(monkeypatch, tmp_path):
     assert duplicate.status_code == 409
 
 
+def test_workspace_runner_rejects_a_non_ascii_token_with_401(monkeypatch, tmp_path):
+    monkeypatch.setattr(workspace_runner, "WORKSPACES_DIR", tmp_path)
+    monkeypatch.setattr(workspace_runner, "WORKSPACE_TOKEN", "workspace-token")
+
+    with TestClient(workspace_runner.app, raise_server_exceptions=False) as client:
+        response = client.post(
+            "/workspaces",
+            json={"workspace_id": "project-a"},
+            headers=[(b"X-Triton-Workspace-Token", "wörkspace-token".encode())],
+        )
+
+    assert response.status_code == 401
+
+
 def test_workspace_runner_initializes_a_template_and_reports_dependencies(monkeypatch, tmp_path):
     monkeypatch.setattr(workspace_runner, "WORKSPACES_DIR", tmp_path)
     monkeypatch.setattr(workspace_runner, "WORKSPACE_TOKEN", "workspace-token")

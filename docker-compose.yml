@@ -9,6 +9,8 @@ services:
       TRITON_DEPLOYMENT_PROFILE: web
       TRITON_WORKSPACE_BASE_URL: http://workspace:8001
       TRITON_WORKSPACE_TOKEN: ${TRITON_WORKSPACE_TOKEN:-}
+      FORMA_URL: http://forma:3000
+      FORMA_TOKEN: ${FORMA_TOKEN:-}
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
     expose:
       - "8000"
@@ -17,6 +19,7 @@ services:
     networks:
       - default
       - workspace
+      - forma
     restart: unless-stopped
 
   workspace:
@@ -43,11 +46,40 @@ services:
     cpus: 1.0
     restart: unless-stopped
 
+  forma:
+    build:
+      context: ./forma-studio
+    environment:
+      FORMA_TOKEN: ${FORMA_TOKEN:-}
+      DATA_DIR: /data
+      PORT: "3000"
+      FORMA_EVAL_TIMEOUT_MS: ${FORMA_EVAL_TIMEOUT_MS:-120000}
+      GITHUB_TOKEN: ${FORMA_GITHUB_TOKEN:-}
+    expose:
+      - "3000"
+    networks:
+      - forma
+      - forma-egress
+    volumes:
+      - forma-data:/data
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 256
+    mem_limit: ${FORMA_MEM_LIMIT:-2g}
+    cpus: ${FORMA_CPUS:-2.0}
+    restart: unless-stopped
+
 volumes:
   triton-data:
   triton-workspaces:
+  forma-data:
 
 networks:
   workspace:
     internal: true
   runner-egress:
+  forma:
+    internal: true
+  forma-egress:

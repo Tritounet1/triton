@@ -62,6 +62,16 @@ Pour Dokploy, déployez ce dépôt avec Docker Compose, configurez le domaine et
 
 Docker Compose démarre un service isolé, sans port exposé, sans clé opérateur et sans accès au système de fichiers de l’hôte. Il possède son propre volume et ne rejoint qu’un réseau Docker interne partagé avec l’API. Définissez `TRITON_WORKSPACE_TOKEN` avec une valeur aléatoire longue. Les projets créés dans le client web utilisent alors un workspace persistant et isolé : ils peuvent être créés, renommés, supprimés et parcourus. Les conversations de projet peuvent lire, écrire, déplacer et supprimer leurs fichiers, ainsi qu’exécuter des commandes shell dans ce workspace ; les confirmations du client restent demandées avant toute action modifiante.
 
+## Forma
+
+Docker Compose démarre aussi `forma`, le service 3D construit depuis `forma-studio/` (voir [Intégration Forma](10-forma.md)). Il n’a ni port publié ni domaine : seul Triton le joint, par le réseau interne `forma`, à l’adresse `http://forma:3000`. Un second réseau, `forma-egress`, lui donne l’accès sortant à `registry.npmjs.org` et `api.github.com` pour lister et installer les versions de Forma ; sans lui le service tourne sur la version embarquée. Ses données (versions installées, conversations, scènes) sont dans le volume `forma-data`.
+
+1. Générez le secret partagé avec `openssl rand -hex 32` et renseignez-le dans `FORMA_TOKEN`. Compose le transmet aux deux services ; le service refuse de démarrer sans lui, et la fonctionnalité reste désactivée dans Triton tant qu’il est vide.
+2. Limitez les ressources avec `FORMA_CPUS` (2 par défaut) et `FORMA_MEM_LIMIT` (`2g` par défaut). Le moteur WASM n’est pas plafonné dans le processus : ces limites du conteneur sont la protection. `FORMA_EVAL_TIMEOUT_MS` limite chaque appel (120 s par défaut) et `FORMA_GITHUB_TOKEN`, facultatif, relève la limite de l’API GitHub pour les notes de version.
+3. Sur Dokploy, n’ajoutez aucun domaine au service `forma` : s’il en avait un, le jeton serait sa seule protection. Renseignez `FORMA_TOKEN` et les limites dans les variables d’environnement de l’application Compose.
+
+Pour mettre Forma à jour, ouvrez les Paramètres du client web : la section Forma liste les versions publiées avec leurs notes, installe celle choisie puis l’active à chaud, sans redémarrage. Triton recharge alors les outils et les instructions du moteur. L’image Docker garde une version embarquée de secours ; reconstruire le service n’efface pas les versions installées, qui sont dans le volume.
+
 ## Limites et observabilité
 
 Le profil web refuse par défaut les requêtes de plus de 12 Mio. Ajustez `TRITON_WEB_MAX_REQUEST_BYTES` dans Dokploy si nécessaire. Les requêtes web sont écrites au format JSON dans les logs Docker, avec la méthode, la route, le statut et la durée, sans contenu de conversation.

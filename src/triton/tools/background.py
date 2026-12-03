@@ -17,7 +17,9 @@ def dispatch_subagent(task: str, session_id: str) -> str:
     # no project (see enforce_project_sandbox).
     project_id = load_session_project(session_id)
     project = get_project(project_id) if project_id else None
-    return subagents.dispatch(task, project, subagents.resolve_workspace(project))
+    return subagents.dispatch(
+        task, project, subagents.resolve_workspace(project), session_id=session_id
+    )
 
 
 def check_subagent(task_id: str) -> str:

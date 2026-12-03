@@ -132,6 +132,7 @@ def invoke_agent_tool(
     project: Project | None,
     workspace: Workspace | None,
     before_execute: Callable[[], object] | None = None,
+    session_id: str | None = None,
 ) -> str:
     """Shared by this module's own _run and orchestrator.py's _run_subtask:
     both dispatch a background agentic loop's tool calls the same way, and
@@ -157,7 +158,9 @@ def invoke_agent_tool(
             return invoke_remote_workspace_tool(config, workspace_id, name, args)
         except RemoteWorkspaceError as exc:
             return f"error: {exc}"
-    sandbox_error = enforce_project_sandbox(name, args, project)
+    sandbox_error = enforce_project_sandbox(
+        name, args, project, trusted=tool is not None and tool.trusted
+    )
     if sandbox_error is not None:
         return sandbox_error
     if tool is None:
@@ -165,13 +168,18 @@ def invoke_agent_tool(
     if before_execute is not None:
         before_execute()
     try:
+        if tool.session_aware:
+            return tool.fn(session_id=session_id, **args)
         return tool.fn(**args)
     except TypeError as e:
         return f"error: invalid arguments for {name} ({e})"
 
 
 def _run(
-    task_entry: SubagentTask, project: Project | None, workspace: Workspace | None = None
+    task_entry: SubagentTask,
+    project: Project | None,
+    workspace: Workspace | None = None,
+    session_id: str | None = None,
 ) -> None:
     from triton.tools import TOOLS_REGISTRY
 
@@ -237,7 +245,9 @@ def _run(
                     result = f"error: invalid arguments ({tool_call.function.arguments})"
                     args = {}
                 else:
-                    result = invoke_agent_tool(registry.get(name), name, args, project, workspace)
+                    result = invoke_agent_tool(
+                        registry.get(name), name, args, project, workspace, session_id=session_id
+                    )
 
                 log_event(
                     type="subagent_tool_call",
@@ -282,7 +292,12 @@ def _run(
         task_entry.result = f"{type(e).__name__}: {e}"
 
 
-def dispatch(task: str, project: Project | None = None, workspace: Workspace | None = None) -> str:
+def dispatch(
+    task: str,
+    project: Project | None = None,
+    workspace: Workspace | None = None,
+    session_id: str | None = None,
+) -> str:
     """Starts a sub-agent in a background thread and returns immediately,
     without waiting for it to finish. `project` (the dispatching
     conversation's own project, if any - see tools/background.py's
@@ -292,7 +307,9 @@ def dispatch(task: str, project: Project | None = None, workspace: Workspace | N
     isolated workspace runner instead of the local filesystem."""
     task_entry = SubagentTask(id=uuid.uuid4().hex[:8], task=task)
     TASKS[task_entry.id] = task_entry
-    threading.Thread(target=_run, args=(task_entry, project, workspace), daemon=True).start()
+    threading.Thread(
+        target=_run, args=(task_entry, project, workspace, session_id), daemon=True
+    ).start()
     return (
         f"Sub-agent dispatched (id={task_entry.id}), running in the background. "
         "Continue with other work; call check_subagent with this id later to "

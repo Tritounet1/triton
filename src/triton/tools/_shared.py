@@ -24,6 +24,21 @@ class Tool:
     schema: ChatCompletionToolParam
     fn: Callable[..., str]
     read_only: bool
+    trusted: bool = False
+    session_aware: bool = False
+
+
+class ToolResult(str):
+    images: tuple[str, ...]
+
+    def __new__(cls, text: str, images: tuple[str, ...] = ()) -> "ToolResult":
+        result = super().__new__(cls, text)
+        result.images = images
+        return result
+
+
+def tool_result_images(result: str) -> tuple[str, ...]:
+    return result.images if isinstance(result, ToolResult) else ()
 
 
 # tools whose implementation needs to know which conversation called them
@@ -46,7 +61,7 @@ def invoke_tool(tool: Tool, name: str, args: dict[str, object], session_id: str)
     TypeError deep inside run_agent_loop's generator and crashes the
     whole SSE response, not just that one call."""
     try:
-        if name in SESSION_AWARE_TOOLS:
+        if name in SESSION_AWARE_TOOLS or tool.session_aware:
             return tool.fn(session_id=session_id, **args)
         return tool.fn(**args)
     except TypeError as e:
@@ -285,7 +300,11 @@ def _check_hard_denylist(name: str, args: dict[str, object]) -> str | None:
 
 
 def enforce_project_sandbox(
-    name: str, args: dict[str, object], project: Project | None, remote_workspace: bool = False
+    name: str,
+    args: dict[str, object],
+    project: Project | None,
+    remote_workspace: bool = False,
+    trusted: bool = False,
 ) -> str | None:
     """Returns an error message if a tool call is disallowed, or None if
     it's allowed. Three things it enforces:
@@ -307,7 +326,7 @@ def enforce_project_sandbox(
         return denylist_error
 
     if name.startswith(MCP_TOOL_PREFIX):
-        if project is None or remote_workspace:
+        if project is None or remote_workspace or trusted:
             return None
         return _enforce_mcp_sandbox(args, Path(project.folder_path).resolve())
 
