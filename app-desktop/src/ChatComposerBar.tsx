@@ -90,8 +90,8 @@ export function ChatComposerBar({
       // confirmation prompt is different: genuinely blocking,
       // has to be resolved first.
       isDisabled={isDisabled}
-      elevation="low"
-      className="border border-line-strong bg-surface shadow-composer"
+      elevation="none"
+      className="rounded-2xl shadow-composer"
       input={<ChatComposerInput triggers={composerTriggers} />}
       style={
         { "--_chat-composer-padding": "16px", "--_chat-composer-radius": "16px" } as CSSProperties
