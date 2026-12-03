@@ -1,6 +1,6 @@
 """Orchestrator runs are mirrored to disk (storage/orchestrator_runs.py)
 so resume_incomplete_runs() (called once at harness startup - see
-server.py's lifespan) can pick a crashed run back up instead of losing it
+api/app.py's lifespan) can pick a crashed run back up instead of losing it
 silently, the way an in-memory-only RUNS dict used to. Every test here
 runs _resume_one's background thread synchronously (see _SyncThread) so
 assertions can run right after resume_incomplete_runs() returns, without

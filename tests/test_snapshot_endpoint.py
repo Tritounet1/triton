@@ -24,7 +24,6 @@ def _isolated_storage(tmp_path, monkeypatch):
     monkeypatch.setattr(snap, "MANIFESTS_ROOT", tmp_path / "snapshot_manifests")
     sessions_dir = tmp_path / "sessions"
     monkeypatch.setattr(sessions, "SESSIONS_DIR", sessions_dir)
-    monkeypatch.setattr(server, "SESSIONS_DIR", sessions_dir)
 
 
 @pytest.fixture

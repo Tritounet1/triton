@@ -8,7 +8,7 @@ eagerly - so a restore can target either "undo the last turn" or "undo
 everything back to the first write" (see storage/snapshots.py's
 list_snapshots).
 
-Used from both server.py (normal conversation, behind the existing
+Used from both llm/agent_loop.py (normal conversation, behind the existing
 per-call confirmation) and agents/orchestrator.py (the unsupervised "code"
 subtask role) - the two places a write tool can actually run.
 
@@ -367,11 +367,11 @@ def _diff_content_manifests(before_path: str, after_path: str) -> "SnapshotDiff"
 def ensure_snapshot(project: Project | None, session_id: str, turn_index: int) -> bool:
     """Takes a snapshot of the project folder if this turn hasn't had one
     yet (turn_index: the nth user message in this session, 1-based - see
-    server.py's run_chat_stream), always into the content store. Silently
+    llm/agent_loop.py's turn_index_of), always into the content store. Silently
     does nothing without a project, for a turn that already has a
     snapshot, or if the attempt fails (a best-effort safety net, not a
     precondition for writing). Returns whether a snapshot was just taken -
-    server.py uses this to surface a one-time "safety net active" notice
+    llm/agent_loop.py uses this to surface a one-time "safety net active" notice
     in the conversation itself, not only the project file panel."""
     if project is None:
         return False
@@ -431,7 +431,7 @@ def restore_snapshot(
 ) -> None:
     """Brings the project folder back to exactly the state ensure_snapshot
     captured. Only ever called from the explicit, user-confirmed restore
-    endpoint (see server.py) - never automatically."""
+    endpoint (see api/snapshots.py) - never automatically."""
     if state == "after" and snapshot.after_location is None:
         raise RestoreError("this restore point has no final state")
     location = snapshot.after_location if state == "after" else snapshot.location
@@ -567,7 +567,7 @@ def _diff_copy_snapshot(root: Path, backup_dir: Path) -> SnapshotDiff:
 
 def diff_snapshot(project: Project, snapshot: Snapshot) -> SnapshotDiff:
     """A preview of what restore_snapshot would change, for the
-    confirmation prompt (see server.py's GET /sessions/{id}/snapshot/diff)
+    confirmation prompt (see api/snapshots.py's GET /sessions/{id}/snapshot/diff)
     - computed on demand rather than cached, since it has to reflect
     whatever the session has written up to the moment the user is about
     to confirm, not a stale snapshot-time view."""
@@ -718,7 +718,7 @@ def discard_snapshot(session_id: str) -> None:
 
 def discard_snapshots_for_project(project_id: str) -> int:
     """Same as discard_snapshot, scoped to every session's restore points
-    for one project - called from server.py's DELETE /projects/{id}
+    for one project - called from api/projects.py's DELETE /projects/{id}
     before the Project record is removed (its folder_path is what a
     legacy git-backed snapshot's ref cleanup needs). Without this a
     deleted project's snapshots become dead weight forever: already
@@ -741,7 +741,7 @@ SNAPSHOT_MAX_AGE_DAYS = 30
 
 
 def purge_expired_snapshots(max_age_days: int = SNAPSHOT_MAX_AGE_DAYS) -> int:
-    """Called once at harness startup (see server.py's lifespan): removes
+    """Called once at harness startup (see api/app.py's lifespan): removes
     every snapshot older than max_age_days, regardless of whether its
     session or project still exist - the delete cascades only fire on
     those specific actions, so a conversation simply never revisited would

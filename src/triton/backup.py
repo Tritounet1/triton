@@ -1,4 +1,4 @@
-"""Full data backup/export - GET /backup/export in server.py. Zips every
+"""Full data backup/export - GET /backup/export in api/backup.py. Zips every
 file/directory this app writes under ROOT_DIR (sessions, projects,
 memory, snapshots, MCP server configs, settings...), for migrating to a
 new machine or as a safety net before a risky manual change - the

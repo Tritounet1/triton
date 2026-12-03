@@ -1,6 +1,6 @@
 """add_mcp_server (tools/mcp.py): lets the model configure a new MCP
 server itself instead of the user always doing it by hand in Settings -
-POST /mcp/servers in server.py does the exact same thing, for that UI.
+POST /mcp/servers in api/mcp.py does the exact same thing, for that UI.
 mcp_client.manager is faked out entirely here: actually connecting a real
 MCP server spawns a real subprocess over stdio, nothing this test needs
 to exercise - only that add_mcp_server builds the right config, surfaces

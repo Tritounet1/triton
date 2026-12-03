@@ -12,7 +12,8 @@ import httpx2
 import pytest
 from openai import RateLimitError
 
-import server
+from triton.api import chat as chat_api
+from triton.llm import agent_loop
 from triton.storage import settings
 
 _REQUEST = httpx2.Request("POST", "https://openrouter.ai/api/v1/chat/completions")
@@ -24,7 +25,7 @@ def _isolated_settings(tmp_path, monkeypatch):
 
 
 def test_run_chat_stream_surfaces_an_exhausted_retry_as_a_clean_error(tmp_path, monkeypatch):
-    monkeypatch.setattr(server, "is_api_key_configured", lambda: True)
+    monkeypatch.setattr(chat_api, "is_api_key_configured", lambda: True)
 
     def fake_timed_stream_chat(*_args, **_kwargs):
         raise RateLimitError(
@@ -33,11 +34,11 @@ def test_run_chat_stream_surfaces_an_exhausted_retry_as_a_clean_error(tmp_path, 
             body=None,
         )
 
-    monkeypatch.setattr(server, "timed_stream_chat", fake_timed_stream_chat)
+    monkeypatch.setattr(agent_loop, "timed_stream_chat", fake_timed_stream_chat)
 
     session_path = tmp_path / "sessions" / "test.json"
     session_path.parent.mkdir(parents=True)
-    events = list(server.run_chat_stream(session_path, [{"role": "user", "content": "hi"}]))
+    events = list(chat_api.run_chat_stream(session_path, [{"role": "user", "content": "hi"}]))
 
     # exactly "session" then "error" - one clean failed iteration, no
     # retry loop inside run_chat_stream itself (llm/api.py already did

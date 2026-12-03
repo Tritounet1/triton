@@ -21,9 +21,7 @@ from triton.storage.projects import Project
 def _isolated_storage(tmp_path, monkeypatch):
     logs_file = tmp_path / "events.jsonl"
     monkeypatch.setattr(logs, "LOGS_FILE", logs_file)
-    monkeypatch.setattr(server, "LOGS_FILE", logs_file)
     monkeypatch.setattr(sessions, "SESSIONS_DIR", tmp_path / "sessions")
-    monkeypatch.setattr(server, "SESSIONS_DIR", tmp_path / "sessions")
     monkeypatch.setattr(projects, "PROJECTS_FILE", tmp_path / "projects.json")
 
 

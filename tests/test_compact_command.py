@@ -19,13 +19,8 @@ from triton.storage import sessions
 
 @pytest.fixture(autouse=True)
 def _isolated_sessions_dir(tmp_path, monkeypatch):
-    # server.py does `from triton.storage.sessions import SESSIONS_DIR`, its
-    # own separate name bound at import time - patching sessions.SESSIONS_DIR
-    # alone leaves server.py's compact_session pointed at the real
-    # sessions/ directory, so both need patching.
     sessions_dir = tmp_path / "sessions"
     monkeypatch.setattr(sessions, "SESSIONS_DIR", sessions_dir)
-    monkeypatch.setattr(server, "SESSIONS_DIR", sessions_dir)
 
 
 @pytest.fixture

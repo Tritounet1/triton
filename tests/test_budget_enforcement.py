@@ -12,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import server
+from triton.api import chat as chat_api
 from triton.storage import logs, settings
 
 
@@ -25,7 +26,6 @@ def _write_log_line(logs_file, **fields) -> None:
 def _isolated_storage(tmp_path, monkeypatch):
     logs_file = tmp_path / "events.jsonl"
     monkeypatch.setattr(logs, "LOGS_FILE", logs_file)
-    monkeypatch.setattr(server, "LOGS_FILE", logs_file)
 
     settings_file = tmp_path / "settings.json"
     monkeypatch.setattr(settings, "SETTINGS_FILE", settings_file)
@@ -97,17 +97,16 @@ def test_budget_status_not_exceeded_when_equal_to_budget(client):
 
 
 def test_run_chat_stream_refuses_when_budget_exceeded(tmp_path, monkeypatch):
-    # server.py does `from triton.llm.api import is_api_key_configured`, its
-    # own separate name bound at import time - patching api.py's own name
-    # wouldn't reach it (see test_sessions_pin.py for the same footgun with
-    # SESSIONS_DIR). True here regardless: real .env key or not, this test
+    # api/chat.py does `from triton.llm.api import is_api_key_configured`,
+    # its own separate name bound at import time - patching api.py's own
+    # name wouldn't reach it. True here regardless: real .env key or not, this test
     # must reach the budget gate specifically, not stop earlier or later.
-    monkeypatch.setattr(server, "is_api_key_configured", lambda: True)
+    monkeypatch.setattr(chat_api, "is_api_key_configured", lambda: True)
     settings.save_monthly_budget(1.0)
     logs.log_event(type="model_call", cost_usd=2.0)
 
     session_path = tmp_path / "sessions" / "test.json"
-    events = list(server.run_chat_stream(session_path, [{"role": "user", "content": "hi"}]))
+    events = list(chat_api.run_chat_stream(session_path, [{"role": "user", "content": "hi"}]))
 
     # exactly "session" then "error" - never reaches the model-calling
     # part of the loop (which would need real network access and crash
@@ -123,10 +122,10 @@ def test_run_chat_stream_proceeds_when_no_budget_set(tmp_path, monkeypatch):
     must get past the budget gate - forced to stop at the "no API key"
     branch right before it instead (see the patch-target note above),
     rather than a real budget mischeck silently also blocking this case."""
-    monkeypatch.setattr(server, "is_api_key_configured", lambda: False)
+    monkeypatch.setattr(chat_api, "is_api_key_configured", lambda: False)
 
     session_path = tmp_path / "sessions" / "test.json"
-    events = list(server.run_chat_stream(session_path, [{"role": "user", "content": "hi"}]))
+    events = list(chat_api.run_chat_stream(session_path, [{"role": "user", "content": "hi"}]))
 
     assert len(events) == 2
     assert "Aucune clé API" in events[1]

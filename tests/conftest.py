@@ -15,15 +15,14 @@ corrupting the desktop app's own cost dashboard. test_yolo_mode.py's
 write-tool test was one confirmed source; likely not the only one, given
 how easy this is to miss per file (test_session_model_and_cost.py's own
 isolation fixture, written for exactly this concern, only patched
-server.py's copy of LOGS_FILE and missed storage/logs.py's own - see the
-comment below for why both need it)."""
+server.py's then-separate copy of LOGS_FILE and missed storage/logs.py's
+own)."""
 
 import os
 import subprocess
 
 import pytest
 
-import server
 from triton import mcp_client
 from triton.storage import logs, sessions, settings
 
@@ -32,18 +31,12 @@ from triton.storage import logs, sessions, settings
 def _isolate_logs(tmp_path, monkeypatch):
     logs_file = tmp_path / "events.jsonl"
     monkeypatch.setattr(logs, "LOGS_FILE", logs_file)
-    # server.py does `from triton.storage.logs import LOGS_FILE` directly -
-    # its own separate name bound at import time (GET /logs reads that
-    # copy, not storage/logs.py's) - both need patching, same footgun
-    # documented in test_budget_enforcement.py/test_session_model_and_cost.py.
-    monkeypatch.setattr(server, "LOGS_FILE", logs_file)
 
 
 @pytest.fixture(autouse=True)
 def _isolate_sessions(tmp_path, monkeypatch):
     sessions_dir = tmp_path / "sessions"
     monkeypatch.setattr(sessions, "SESSIONS_DIR", sessions_dir)
-    monkeypatch.setattr(server, "SESSIONS_DIR", sessions_dir)
 
 
 @pytest.fixture(autouse=True)
