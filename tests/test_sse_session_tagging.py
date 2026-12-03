@@ -13,7 +13,9 @@ import pytest
 from openai.types.chat import ChatCompletionMessageFunctionToolCall
 from openai.types.chat.chat_completion_message_function_tool_call import Function
 
-import server
+from triton.api import chat as chat_api
+from triton.api import state
+from triton.llm import agent_loop
 from triton.llm.api import ChatResult
 from triton.storage import sessions, settings
 
@@ -22,9 +24,8 @@ from triton.storage import sessions, settings
 def _isolated_storage(tmp_path, monkeypatch):
     sessions_dir = tmp_path / "sessions"
     monkeypatch.setattr(sessions, "SESSIONS_DIR", sessions_dir)
-    monkeypatch.setattr(server, "SESSIONS_DIR", sessions_dir)
     monkeypatch.setattr(settings, "SETTINGS_FILE", tmp_path / "settings.json")
-    monkeypatch.setattr(server, "is_api_key_configured", lambda: True)
+    monkeypatch.setattr(chat_api, "is_api_key_configured", lambda: True)
 
 
 def _parse_sse(raw: str) -> tuple[str, dict[str, object]]:
@@ -74,11 +75,11 @@ def test_every_event_carries_the_session_id(tmp_path, monkeypatch):
         yield "hello "  # a plain text chunk, before the final ChatResult
         yield tool_call_reply if calls == 1 else text_reply
 
-    monkeypatch.setattr(server, "timed_stream_chat", fake_timed_stream_chat)
+    monkeypatch.setattr(agent_loop, "timed_stream_chat", fake_timed_stream_chat)
 
     session_path = _session_path(tmp_path)
     session_id = session_path.stem
-    raw_events = list(server.run_chat_stream(session_path, [{"role": "user", "content": "hi"}]))
+    raw_events = list(chat_api.run_chat_stream(session_path, [{"role": "user", "content": "hi"}]))
 
     parsed = [_parse_sse(e) for e in raw_events]
     assert len(parsed) >= 4  # session, token, tool_call, done at minimum
@@ -129,9 +130,9 @@ def test_confirmation_required_event_carries_the_session_id(tmp_path, monkeypatc
         captured_stream_kwargs.update(kwargs)
         yield write_reply
 
-    monkeypatch.setattr(server, "timed_stream_chat", fake_timed_stream_chat)
+    monkeypatch.setattr(agent_loop, "timed_stream_chat", fake_timed_stream_chat)
 
-    gen = server.run_chat_stream(session_path, [{"role": "user", "content": "hi"}])
+    gen = chat_api.run_chat_stream(session_path, [{"role": "user", "content": "hi"}])
     events = []
     for raw in gen:
         event, data = _parse_sse(raw)
@@ -143,4 +144,4 @@ def test_confirmation_required_event_carries_the_session_id(tmp_path, monkeypatc
     assert len(confirmation_events) == 1
     assert confirmation_events[0]["session_id"] == session_id
     assert captured_stream_kwargs["project_id"] == project.id
-    server.PENDING_CONFIRMATIONS.clear()
+    state.PENDING_CONFIRMATIONS.clear()

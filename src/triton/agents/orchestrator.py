@@ -4,7 +4,7 @@ configured for its role (model_roles.py) in a parallel background thread,
 then synthesizes their results into one final answer.
 
 Triggered from an ordinary conversation via the /multi-agents <task> slash
-command (see server.py's /orchestrator endpoint) rather than a separate
+command (see api/agents.py's /orchestrator endpoint) rather than a separate
 page/mode: once a run finishes, its exchange is folded into that
 conversation's session file (sessions.py) so it reads like a normal
 assistant turn from then on - each subtask becomes a fake tool call
@@ -316,7 +316,7 @@ class OrchestratorRun:
     # the turn (nth user message in the session, 1-based) this run's task
     # was dispatched from - the "code" subtask role's writes (see
     # _run_subtask) snapshot under this turn, same convention a normal
-    # conversation's own writes use (server.py's run_chat_stream), so an
+    # conversation's own writes use (llm/agent_loop.py's run_agent_loop), so an
     # orchestrator run's changes get their own restore point.
     turn_index: int = 1
 
@@ -485,7 +485,7 @@ def _run_subtask(
 
             if not reply.tool_calls:
                 if reply.content is None and reply.finish_reason == "length":
-                    # see server.py's run_chat_stream for why this is
+                    # see llm/agent_loop.py's run_agent_loop for why this is
                     # recoverable rather than a hollow "no output" result
                     messages.append(
                         {

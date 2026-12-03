@@ -6,6 +6,15 @@ from fastapi.testclient import TestClient
 
 import server
 from triton import mcp_client
+from triton.agents import orchestrator
+from triton.api import app as app_module
+from triton.api import background_tasks as background_tasks_api
+from triton.api import images as images_api
+from triton.api import mcp as mcp_api
+from triton.api import projects as projects_api
+from triton.api import sessions as sessions_api
+from triton.api import snapshots as snapshots_api
+from triton.api import state, tool_runtime
 from triton.deployment import DeploymentProfile, WebAuthConfig
 from triton.remote_workspaces import (
     RemoteWorkspaceConfig,
@@ -13,6 +22,7 @@ from triton.remote_workspaces import (
     normalize_remote_workspace_args,
 )
 from triton.storage import projects, sessions
+from triton.tools import TOOLS_REGISTRY
 from triton.web_runtime import WebRuntimeConfig
 
 
@@ -21,12 +31,12 @@ def _web_auth_config() -> WebAuthConfig:
 
 
 def _tool_names() -> set[str]:
-    return {schema["function"]["name"] for schema in server._active_tool_schemas()}
+    return {schema["function"]["name"] for schema in tool_runtime._active_tool_schemas()}
 
 
 def test_web_profile_only_advertises_safe_remote_tools(monkeypatch):
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
-    monkeypatch.setattr(server, "REMOTE_WORKSPACE_CONFIG", None)
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "REMOTE_WORKSPACE_CONFIG", None)
 
     names = _tool_names()
 
@@ -41,9 +51,9 @@ def test_web_profile_only_advertises_safe_remote_tools(monkeypatch):
 
 
 def test_web_profile_advertises_isolated_project_tools_with_a_workspace(monkeypatch):
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
     monkeypatch.setattr(
-        server,
+        state,
         "REMOTE_WORKSPACE_CONFIG",
         RemoteWorkspaceConfig(base_url="http://workspace:8001", token="workspace-token"),
     )
@@ -62,14 +72,14 @@ def test_web_profile_advertises_isolated_project_tools_with_a_workspace(monkeypa
 
 
 def test_web_profile_advertises_runner_mcp_tools_without_a_project(monkeypatch):
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
     monkeypatch.setattr(
-        server,
+        state,
         "REMOTE_WORKSPACE_CONFIG",
         RemoteWorkspaceConfig(base_url="http://workspace:8001", token="workspace-token"),
     )
     monkeypatch.setattr(
-        server,
+        tool_runtime,
         "list_remote_mcp_tools",
         lambda config: [
             {
@@ -83,26 +93,26 @@ def test_web_profile_advertises_runner_mcp_tools_without_a_project(monkeypatch):
         ],
     )
 
-    names = {schema["function"]["name"] for schema in server._active_tool_schemas()}
+    names = {schema["function"]["name"] for schema in tool_runtime._active_tool_schemas()}
 
     assert "mcp__runner__search" in names
 
 
 def test_web_mcp_uses_a_dedicated_workspace_for_a_projectless_session(monkeypatch):
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
     monkeypatch.setattr(
-        server,
+        state,
         "REMOTE_WORKSPACE_CONFIG",
         RemoteWorkspaceConfig(base_url="http://workspace:8001", token="workspace-token"),
     )
     created: list[str] = []
     monkeypatch.setattr(
-        server,
+        tool_runtime,
         "ensure_remote_mcp_session_workspace",
         lambda config, session_id: created.append(session_id) or "mcp-session-test",
     )
 
-    workspace_id = server._mcp_execution_workspace("session-a", None)
+    workspace_id = tool_runtime._mcp_execution_workspace("session-a", None)
 
     assert workspace_id == "mcp-session-test"
     assert created == ["session-a"]
@@ -111,9 +121,9 @@ def test_web_mcp_uses_a_dedicated_workspace_for_a_projectless_session(monkeypatc
 
 
 def test_deleting_a_projectless_web_session_removes_its_mcp_workspace(monkeypatch, tmp_path):
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
     monkeypatch.setattr(
-        server,
+        state,
         "REMOTE_WORKSPACE_CONFIG",
         RemoteWorkspaceConfig(base_url="http://workspace:8001", token="workspace-token"),
     )
@@ -122,30 +132,30 @@ def test_deleting_a_projectless_web_session_removes_its_mcp_workspace(monkeypatc
     sessions.save_session(session_path, [])
     removed: list[str] = []
     monkeypatch.setattr(
-        server,
+        sessions_api,
         "delete_remote_workspace",
         lambda config, workspace_id: removed.append(workspace_id),
     )
 
-    assert server.remove_session(session_path.stem) == {"ok": True}
+    assert sessions_api.remove_session(session_path.stem) == {"ok": True}
     assert removed == [mcp_session_workspace_id(session_path.stem)]
 
 
 def test_server_invokes_project_mcp_tools_through_the_workspace_runner(monkeypatch):
     monkeypatch.setattr(
-        server,
+        state,
         "REMOTE_WORKSPACE_CONFIG",
         RemoteWorkspaceConfig(base_url="http://workspace:8001", token="workspace-token"),
     )
     calls: list[tuple[str, str, dict[str, object]]] = []
     monkeypatch.setattr(
-        server,
+        tool_runtime,
         "invoke_remote_mcp_tool",
         lambda config, workspace_id, name, args: calls.append((workspace_id, name, args)) or "done",
     )
 
-    result = server._invoke_chat_tool(
-        server.TOOLS_REGISTRY["write_file"],
+    result = tool_runtime._invoke_chat_tool(
+        TOOLS_REGISTRY["write_file"],
         "mcp__runner__search",
         {"query": "Triton"},
         "session-a",
@@ -183,19 +193,19 @@ def test_remote_workspace_normalizes_search_and_git_directory_arguments():
 
 def test_server_invokes_project_tools_through_the_workspace_runner(monkeypatch):
     monkeypatch.setattr(
-        server,
+        state,
         "REMOTE_WORKSPACE_CONFIG",
         RemoteWorkspaceConfig(base_url="http://workspace:8001", token="workspace-token"),
     )
     calls: list[tuple[str, str, dict[str, object]]] = []
     monkeypatch.setattr(
-        server,
+        tool_runtime,
         "invoke_remote_workspace_tool",
         lambda config, workspace_id, name, args: calls.append((workspace_id, name, args)) or "done",
     )
 
-    result = server._invoke_chat_tool(
-        server.TOOLS_REGISTRY["write_file"],
+    result = tool_runtime._invoke_chat_tool(
+        TOOLS_REGISTRY["write_file"],
         "write_file",
         {"path": "main.py", "content": "print('ok')"},
         "session-a",
@@ -213,18 +223,18 @@ def test_server_invokes_project_tools_through_the_workspace_runner(monkeypatch):
 def test_server_keeps_project_network_tools_in_the_api(monkeypatch, tool_name, args):
     calls: list[tuple[str, dict[str, object], str]] = []
     monkeypatch.setattr(
-        server,
+        tool_runtime,
         "invoke_remote_workspace_tool",
         lambda config, workspace_id, name, args: (_ for _ in ()).throw(AssertionError(name)),
     )
     monkeypatch.setattr(
-        server,
+        tool_runtime,
         "invoke_tool",
         lambda tool, name, args, session_id: calls.append((name, args, session_id)) or "result",
     )
 
-    result = server._invoke_chat_tool(
-        server.TOOLS_REGISTRY[tool_name],
+    result = tool_runtime._invoke_chat_tool(
+        TOOLS_REGISTRY[tool_name],
         tool_name,
         args,
         "session-a",
@@ -237,13 +247,13 @@ def test_server_keeps_project_network_tools_in_the_api(monkeypatch, tool_name, a
 
 def test_server_starts_a_background_task_through_the_workspace_runner(monkeypatch):
     monkeypatch.setattr(
-        server,
+        state,
         "REMOTE_WORKSPACE_CONFIG",
         RemoteWorkspaceConfig(base_url="http://workspace:8001", token="workspace-token"),
     )
     calls: list[tuple[str, str, str, str, str]] = []
     monkeypatch.setattr(
-        server,
+        tool_runtime,
         "start_remote_task",
         lambda config, workspace_id, session_id, command, name, directory: (
             calls.append((workspace_id, session_id, command, name, directory))
@@ -251,8 +261,8 @@ def test_server_starts_a_background_task_through_the_workspace_runner(monkeypatc
         ),
     )
 
-    result = server._invoke_chat_tool(
-        server.TOOLS_REGISTRY["start_background_task"],
+    result = tool_runtime._invoke_chat_tool(
+        TOOLS_REGISTRY["start_background_task"],
         "start_background_task",
         {"command": "pnpm dev"},
         "session-a",
@@ -265,12 +275,12 @@ def test_server_starts_a_background_task_through_the_workspace_runner(monkeypatc
 
 def test_server_lists_and_stops_background_tasks_through_the_workspace_runner(monkeypatch):
     monkeypatch.setattr(
-        server,
+        state,
         "REMOTE_WORKSPACE_CONFIG",
         RemoteWorkspaceConfig(base_url="http://workspace:8001", token="workspace-token"),
     )
     monkeypatch.setattr(
-        server,
+        tool_runtime,
         "list_remote_tasks",
         lambda config, workspace_id, session_id: [
             {
@@ -283,22 +293,22 @@ def test_server_lists_and_stops_background_tasks_through_the_workspace_runner(mo
     )
     stopped: list[str] = []
     monkeypatch.setattr(
-        server,
+        tool_runtime,
         "stop_remote_task",
         lambda config, workspace_id, task_id: (
             stopped.append(task_id) or {"id": task_id, "status": "stopped"}
         ),
     )
 
-    listed = server._invoke_chat_tool(
-        server.TOOLS_REGISTRY["list_background_tasks"],
+    listed = tool_runtime._invoke_chat_tool(
+        TOOLS_REGISTRY["list_background_tasks"],
         "list_background_tasks",
         {},
         "session-a",
         "project-a",
     )
-    stopped_result = server._invoke_chat_tool(
-        server.TOOLS_REGISTRY["stop_background_task"],
+    stopped_result = tool_runtime._invoke_chat_tool(
+        TOOLS_REGISTRY["stop_background_task"],
         "stop_background_task",
         {"task_id": "task-1"},
         "session-a",
@@ -312,24 +322,24 @@ def test_server_lists_and_stops_background_tasks_through_the_workspace_runner(mo
 
 def test_server_keeps_mcp_tools_local_for_the_desktop_executor(monkeypatch):
     monkeypatch.setattr(
-        server,
+        state,
         "REMOTE_WORKSPACE_CONFIG",
         RemoteWorkspaceConfig(base_url="http://workspace:8001", token="workspace-token"),
     )
     calls: list[tuple[str, dict[str, object], str]] = []
     monkeypatch.setattr(
-        server,
+        tool_runtime,
         "invoke_tool",
         lambda tool, name, args, session_id: calls.append((name, args, session_id)) or "done",
     )
     monkeypatch.setattr(
-        server,
+        tool_runtime,
         "invoke_remote_workspace_tool",
         lambda *a, **kw: (_ for _ in ()).throw(AssertionError("should not reach the runner")),
     )
 
-    result = server._invoke_chat_tool(
-        server.TOOLS_REGISTRY.get("mcp__example__tool", server.TOOLS_REGISTRY["write_file"]),
+    result = tool_runtime._invoke_chat_tool(
+        TOOLS_REGISTRY.get("mcp__example__tool", TOOLS_REGISTRY["write_file"]),
         "mcp__example__tool",
         {"query": "hi"},
         "session-a",
@@ -365,21 +375,21 @@ def test_desktop_profile_updates_an_mcp_server_without_deleting_it(monkeypatch, 
 
 
 def test_web_profile_updates_an_mcp_server_through_the_workspace_runner(monkeypatch):
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
     monkeypatch.setattr(
-        server,
+        state,
         "REMOTE_WORKSPACE_CONFIG",
         RemoteWorkspaceConfig(base_url="http://workspace:8001", token="workspace-token"),
     )
     calls: list[tuple[str, dict[str, object]]] = []
     monkeypatch.setattr(
-        server,
+        mcp_api,
         "update_remote_mcp_server",
         lambda config, name, body: calls.append((name, body)) or [{"name": body["name"]}],
     )
 
-    result = server.update_mcp_server(
-        "notes", server.MCPServerCreate(name="notes", command="uvx", args=["notes-mcp"])
+    result = mcp_api.update_mcp_server(
+        "notes", mcp_api.MCPServerCreate(name="notes", command="uvx", args=["notes-mcp"])
     )
 
     assert result == [{"name": "notes"}]
@@ -390,14 +400,14 @@ def test_web_profile_updates_an_mcp_server_through_the_workspace_runner(monkeypa
 def test_web_profile_resumes_orchestrator_runs_when_remote_workspaces_are_configured(
     monkeypatch,
 ):
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
     monkeypatch.setattr(
-        server,
+        state,
         "REMOTE_WORKSPACE_CONFIG",
         RemoteWorkspaceConfig(base_url="http://workspace:8001", token="workspace-token"),
     )
     calls: list[bool] = []
-    monkeypatch.setattr(server.orchestrator, "resume_incomplete_runs", lambda: calls.append(True))
+    monkeypatch.setattr(orchestrator, "resume_incomplete_runs", lambda: calls.append(True))
 
     with TestClient(server.app):
         pass
@@ -406,10 +416,10 @@ def test_web_profile_resumes_orchestrator_runs_when_remote_workspaces_are_config
 
 
 def test_web_profile_does_not_resume_orchestrator_runs_without_remote_workspaces(monkeypatch):
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
-    monkeypatch.setattr(server, "REMOTE_WORKSPACE_CONFIG", None)
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "REMOTE_WORKSPACE_CONFIG", None)
     calls: list[bool] = []
-    monkeypatch.setattr(server.orchestrator, "resume_incomplete_runs", lambda: calls.append(True))
+    monkeypatch.setattr(orchestrator, "resume_incomplete_runs", lambda: calls.append(True))
 
     with TestClient(server.app):
         pass
@@ -419,24 +429,24 @@ def test_web_profile_does_not_resume_orchestrator_runs_without_remote_workspaces
 
 def test_server_invokes_remember_locally_even_inside_a_remote_workspace(monkeypatch):
     monkeypatch.setattr(
-        server,
+        state,
         "REMOTE_WORKSPACE_CONFIG",
         RemoteWorkspaceConfig(base_url="http://workspace:8001", token="workspace-token"),
     )
     calls: list[str] = []
     monkeypatch.setattr(
-        server,
+        tool_runtime,
         "invoke_tool",
         lambda tool, name, args, session_id: calls.append(name) or "remembered: hi",
     )
     monkeypatch.setattr(
-        server,
+        tool_runtime,
         "invoke_remote_workspace_tool",
         lambda *a, **kw: (_ for _ in ()).throw(AssertionError("should not reach the runner")),
     )
 
-    result = server._invoke_chat_tool(
-        server.TOOLS_REGISTRY["remember"],
+    result = tool_runtime._invoke_chat_tool(
+        TOOLS_REGISTRY["remember"],
         "remember",
         {"note": "hi"},
         "session-a",
@@ -449,24 +459,24 @@ def test_server_invokes_remember_locally_even_inside_a_remote_workspace(monkeypa
 
 def test_server_invokes_dispatch_subagent_locally_even_inside_a_remote_workspace(monkeypatch):
     monkeypatch.setattr(
-        server,
+        state,
         "REMOTE_WORKSPACE_CONFIG",
         RemoteWorkspaceConfig(base_url="http://workspace:8001", token="workspace-token"),
     )
     calls: list[str] = []
     monkeypatch.setattr(
-        server,
+        tool_runtime,
         "invoke_tool",
         lambda tool, name, args, session_id: calls.append(name) or "dispatched",
     )
     monkeypatch.setattr(
-        server,
+        tool_runtime,
         "invoke_remote_workspace_tool",
         lambda *a, **kw: (_ for _ in ()).throw(AssertionError("should not reach the runner")),
     )
 
-    result = server._invoke_chat_tool(
-        server.TOOLS_REGISTRY["dispatch_subagent"],
+    result = tool_runtime._invoke_chat_tool(
+        TOOLS_REGISTRY["dispatch_subagent"],
         "dispatch_subagent",
         {"task": "investigate"},
         "session-a",
@@ -478,15 +488,15 @@ def test_server_invokes_dispatch_subagent_locally_even_inside_a_remote_workspace
 
 
 def test_desktop_profile_keeps_local_tools(monkeypatch):
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.DESKTOP)
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.DESKTOP)
 
     assert "run_shell" in _tool_names()
     assert "read_file" in _tool_names()
 
 
 def test_web_profile_rejects_host_management_routes(monkeypatch):
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
-    monkeypatch.setattr(server, "REMOTE_WORKSPACE_CONFIG", None)
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "REMOTE_WORKSPACE_CONFIG", None)
 
     with TestClient(server.app) as client:
         response = client.get("/projects")
@@ -496,10 +506,10 @@ def test_web_profile_rejects_host_management_routes(monkeypatch):
 
 
 def test_web_profile_serves_the_client_before_login(monkeypatch, tmp_path):
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
-    monkeypatch.setattr(server, "WEB_AUTH_CONFIG", _web_auth_config())
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "WEB_AUTH_CONFIG", _web_auth_config())
     (tmp_path / "index.html").write_text("<main>Triton</main>")
-    monkeypatch.setattr(server, "WEB_FRONTEND_DIR", tmp_path)
+    monkeypatch.setattr(state, "WEB_FRONTEND_DIR", tmp_path)
 
     with TestClient(server.app) as client:
         response = client.get("/")
@@ -509,10 +519,10 @@ def test_web_profile_serves_the_client_before_login(monkeypatch, tmp_path):
 
 
 def test_web_profile_serves_frontend_images_after_login(monkeypatch, tmp_path):
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
-    monkeypatch.setattr(server, "WEB_AUTH_CONFIG", _web_auth_config())
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "WEB_AUTH_CONFIG", _web_auth_config())
     (tmp_path / "anthropic-logo.png").write_bytes(b"logo")
-    monkeypatch.setattr(server, "WEB_FRONTEND_DIR", tmp_path)
+    monkeypatch.setattr(state, "WEB_FRONTEND_DIR", tmp_path)
 
     with TestClient(server.app) as client:
         login = client.post("/auth/login", json={"username": "admin", "password": "password"})
@@ -524,9 +534,9 @@ def test_web_profile_serves_frontend_images_after_login(monkeypatch, tmp_path):
 
 
 def test_web_profile_rejects_project_scoped_chat(monkeypatch):
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
-    monkeypatch.setattr(server, "WEB_AUTH_CONFIG", _web_auth_config())
-    monkeypatch.setattr(server, "REMOTE_WORKSPACE_CONFIG", None)
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "WEB_AUTH_CONFIG", _web_auth_config())
+    monkeypatch.setattr(state, "REMOTE_WORKSPACE_CONFIG", None)
 
     with TestClient(server.app) as client:
         login = client.post("/auth/login", json={"username": "admin", "password": "password"})
@@ -541,17 +551,17 @@ def test_web_profile_rejects_project_scoped_chat(monkeypatch):
 
 
 def test_web_profile_creates_projects_in_the_remote_workspace(monkeypatch, tmp_path):
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
-    monkeypatch.setattr(server, "WEB_AUTH_CONFIG", _web_auth_config())
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "WEB_AUTH_CONFIG", _web_auth_config())
     monkeypatch.setattr(
-        server,
+        state,
         "REMOTE_WORKSPACE_CONFIG",
         RemoteWorkspaceConfig(base_url="http://workspace:8001", token="workspace-token"),
     )
     monkeypatch.setattr(projects, "PROJECTS_FILE", tmp_path / "projects.json")
     created_workspaces: list[str] = []
     monkeypatch.setattr(
-        server,
+        projects_api,
         "create_remote_workspace",
         lambda config, workspace_id: created_workspaces.append(workspace_id),
     )
@@ -568,22 +578,22 @@ def test_web_profile_creates_projects_in_the_remote_workspace(monkeypatch, tmp_p
 
 
 def test_web_profile_reads_remote_project_files(monkeypatch, tmp_path):
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
-    monkeypatch.setattr(server, "WEB_AUTH_CONFIG", _web_auth_config())
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "WEB_AUTH_CONFIG", _web_auth_config())
     monkeypatch.setattr(
-        server,
+        state,
         "REMOTE_WORKSPACE_CONFIG",
         RemoteWorkspaceConfig(base_url="http://workspace:8001", token="workspace-token"),
     )
     monkeypatch.setattr(projects, "PROJECTS_FILE", tmp_path / "projects.json")
     projects.create_project("Mon projet", "workspace://project-a", "project-a", origin="web")
     monkeypatch.setattr(
-        server,
+        projects_api,
         "remote_workspace_tree",
         lambda config, workspace_id: {"tree": [{"name": "readme.md"}], "truncated": False},
     )
     monkeypatch.setattr(
-        server,
+        projects_api,
         "remote_workspace_file",
         lambda config, workspace_id, path: (b"# Triton", "text/markdown"),
     )
@@ -609,10 +619,10 @@ def test_web_profile_reads_remote_project_files(monkeypatch, tmp_path):
 
 
 def test_web_profile_deletes_the_remote_workspace_with_its_project(monkeypatch, tmp_path):
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
-    monkeypatch.setattr(server, "WEB_AUTH_CONFIG", _web_auth_config())
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "WEB_AUTH_CONFIG", _web_auth_config())
     monkeypatch.setattr(
-        server,
+        state,
         "REMOTE_WORKSPACE_CONFIG",
         RemoteWorkspaceConfig(base_url="http://workspace:8001", token="workspace-token"),
     )
@@ -620,7 +630,7 @@ def test_web_profile_deletes_the_remote_workspace_with_its_project(monkeypatch, 
     projects.create_project("Mon projet", "workspace://project-a", "project-a", origin="web")
     deleted_workspaces: list[str] = []
     monkeypatch.setattr(
-        server,
+        projects_api,
         "delete_remote_workspace",
         lambda config, workspace_id: deleted_workspaces.append(workspace_id),
     )
@@ -635,19 +645,19 @@ def test_web_profile_deletes_the_remote_workspace_with_its_project(monkeypatch, 
 
 
 def test_server_logs_remote_project_creation_and_deletion(monkeypatch, tmp_path):
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
-    monkeypatch.setattr(server, "WEB_AUTH_CONFIG", _web_auth_config())
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "WEB_AUTH_CONFIG", _web_auth_config())
     monkeypatch.setattr(
-        server,
+        state,
         "REMOTE_WORKSPACE_CONFIG",
         RemoteWorkspaceConfig(base_url="http://workspace:8001", token="workspace-token"),
     )
     monkeypatch.setattr(projects, "PROJECTS_FILE", tmp_path / "projects.json")
-    monkeypatch.setattr(server, "create_remote_workspace", lambda config, workspace_id: None)
-    monkeypatch.setattr(server, "delete_remote_workspace", lambda config, workspace_id: None)
+    monkeypatch.setattr(projects_api, "create_remote_workspace", lambda config, workspace_id: None)
+    monkeypatch.setattr(projects_api, "delete_remote_workspace", lambda config, workspace_id: None)
     events: list[tuple[str, str, bool]] = []
     monkeypatch.setattr(
-        server,
+        projects_api,
         "log_event",
         lambda **kwargs: events.append((kwargs["type"], kwargs["project_id"], kwargs["remote"])),
     )
@@ -665,19 +675,18 @@ def test_server_logs_remote_project_creation_and_deletion(monkeypatch, tmp_path)
 
 
 def test_web_profile_sweeps_orphaned_workspaces_at_startup(monkeypatch, tmp_path):
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
     monkeypatch.setattr(
-        server,
+        state,
         "REMOTE_WORKSPACE_CONFIG",
         RemoteWorkspaceConfig(base_url="http://workspace:8001", token="workspace-token"),
     )
     monkeypatch.setattr(projects, "PROJECTS_FILE", tmp_path / "projects.json")
     monkeypatch.setattr(sessions, "SESSIONS_DIR", tmp_path / "sessions")
-    monkeypatch.setattr(server, "SESSIONS_DIR", tmp_path / "sessions")
     projects.create_project("Mon projet", "workspace://project-a", "project-a")
     calls: list[list[str]] = []
     monkeypatch.setattr(
-        server,
+        app_module,
         "purge_remote_maintenance",
         lambda config, keep_workspace_ids: (
             calls.append(keep_workspace_ids)
@@ -695,9 +704,9 @@ def test_web_profile_sweeps_orphaned_workspaces_at_startup(monkeypatch, tmp_path
 
 
 def test_web_profile_preserves_mcp_workspaces_for_existing_sessions(monkeypatch, tmp_path):
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
     monkeypatch.setattr(
-        server,
+        state,
         "REMOTE_WORKSPACE_CONFIG",
         RemoteWorkspaceConfig(base_url="http://workspace:8001", token="workspace-token"),
     )
@@ -705,10 +714,9 @@ def test_web_profile_preserves_mcp_workspaces_for_existing_sessions(monkeypatch,
     sessions_dir.mkdir()
     (sessions_dir / "session-a.json").write_text("[]")
     monkeypatch.setattr(sessions, "SESSIONS_DIR", sessions_dir)
-    monkeypatch.setattr(server, "SESSIONS_DIR", sessions_dir)
     calls: list[list[str]] = []
     monkeypatch.setattr(
-        server,
+        app_module,
         "purge_remote_maintenance",
         lambda config, keep_workspace_ids: (
             calls.append(keep_workspace_ids)
@@ -725,7 +733,6 @@ def test_web_profile_preserves_mcp_workspaces_for_existing_sessions(monkeypatch,
 def _workspace_session(monkeypatch, tmp_path, workspace_id: str = "project-a") -> str:
     sessions_dir = tmp_path / "sessions"
     monkeypatch.setattr(sessions, "SESSIONS_DIR", sessions_dir)
-    monkeypatch.setattr(server, "SESSIONS_DIR", sessions_dir)
     monkeypatch.setattr(projects, "PROJECTS_FILE", tmp_path / "projects.json")
     projects.create_project("Mon projet", f"workspace://{workspace_id}", workspace_id)
     session_path = sessions.new_session_path()
@@ -736,16 +743,16 @@ def _workspace_session(monkeypatch, tmp_path, workspace_id: str = "project-a") -
 
 
 def test_web_profile_lists_background_tasks_from_the_workspace_runner(monkeypatch, tmp_path):
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
-    monkeypatch.setattr(server, "WEB_AUTH_CONFIG", _web_auth_config())
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "WEB_AUTH_CONFIG", _web_auth_config())
     monkeypatch.setattr(
-        server,
+        state,
         "REMOTE_WORKSPACE_CONFIG",
         RemoteWorkspaceConfig(base_url="http://workspace:8001", token="workspace-token"),
     )
     session_id = _workspace_session(monkeypatch, tmp_path)
     monkeypatch.setattr(
-        server,
+        background_tasks_api,
         "list_remote_tasks",
         lambda config, workspace_id, session_id: [
             {
@@ -771,10 +778,10 @@ def test_web_profile_lists_background_tasks_from_the_workspace_runner(monkeypatc
 
 
 def test_web_profile_reads_stops_and_deletes_a_remote_background_task(monkeypatch, tmp_path):
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
-    monkeypatch.setattr(server, "WEB_AUTH_CONFIG", _web_auth_config())
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "WEB_AUTH_CONFIG", _web_auth_config())
     monkeypatch.setattr(
-        server,
+        state,
         "REMOTE_WORKSPACE_CONFIG",
         RemoteWorkspaceConfig(base_url="http://workspace:8001", token="workspace-token"),
     )
@@ -789,16 +796,18 @@ def test_web_profile_reads_stops_and_deletes_a_remote_background_task(monkeypatc
         "created_at": "2026-01-01T00:00:00",
         "logs": "starting up",
     }
-    monkeypatch.setattr(server, "get_remote_task", lambda config, workspace_id, task_id: task)
+    monkeypatch.setattr(
+        background_tasks_api, "get_remote_task", lambda config, workspace_id, task_id: task
+    )
     stopped: list[str] = []
     monkeypatch.setattr(
-        server,
+        background_tasks_api,
         "stop_remote_task",
         lambda config, workspace_id, task_id: stopped.append(task_id),
     )
     deleted: list[str] = []
     monkeypatch.setattr(
-        server,
+        background_tasks_api,
         "delete_remote_task",
         lambda config, workspace_id, task_id: deleted.append(task_id),
     )
@@ -817,16 +826,16 @@ def test_web_profile_reads_stops_and_deletes_a_remote_background_task(monkeypatc
 
 
 def test_web_profile_lists_snapshots_from_the_workspace_runner(monkeypatch, tmp_path):
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
-    monkeypatch.setattr(server, "WEB_AUTH_CONFIG", _web_auth_config())
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "WEB_AUTH_CONFIG", _web_auth_config())
     monkeypatch.setattr(
-        server,
+        state,
         "REMOTE_WORKSPACE_CONFIG",
         RemoteWorkspaceConfig(base_url="http://workspace:8001", token="workspace-token"),
     )
     session_id = _workspace_session(monkeypatch, tmp_path)
     monkeypatch.setattr(
-        server,
+        snapshots_api,
         "list_remote_snapshots",
         lambda config, workspace_id, session_id: [
             {"turn_index": 1, "created_at": "2026-01-01T00:00:00"}
@@ -845,17 +854,17 @@ def test_web_profile_lists_snapshots_from_the_workspace_runner(monkeypatch, tmp_
 
 
 def test_web_profile_restores_a_snapshot_through_the_workspace_runner(monkeypatch, tmp_path):
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
-    monkeypatch.setattr(server, "WEB_AUTH_CONFIG", _web_auth_config())
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "WEB_AUTH_CONFIG", _web_auth_config())
     monkeypatch.setattr(
-        server,
+        state,
         "REMOTE_WORKSPACE_CONFIG",
         RemoteWorkspaceConfig(base_url="http://workspace:8001", token="workspace-token"),
     )
     session_id = _workspace_session(monkeypatch, tmp_path)
     calls: list[tuple[str, str, int]] = []
     monkeypatch.setattr(
-        server,
+        snapshots_api,
         "restore_remote_snapshot",
         lambda config, workspace_id, session_id, turn_index: calls.append(
             (workspace_id, session_id, turn_index)
@@ -871,12 +880,12 @@ def test_web_profile_restores_a_snapshot_through_the_workspace_runner(monkeypatc
 
 
 def test_web_profile_allows_image_generation_in_a_conversation(monkeypatch, tmp_path):
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
-    monkeypatch.setattr(server, "WEB_AUTH_CONFIG", _web_auth_config())
-    monkeypatch.setattr(server, "SESSIONS_DIR", tmp_path)
-    monkeypatch.setattr(server, "is_api_key_configured", lambda: True)
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "WEB_AUTH_CONFIG", _web_auth_config())
+    monkeypatch.setattr(sessions, "SESSIONS_DIR", tmp_path)
+    monkeypatch.setattr(images_api, "is_api_key_configured", lambda: True)
     monkeypatch.setattr(
-        server,
+        images_api,
         "generate_image",
         lambda prompt, model, references: type(
             "ImageResult", (), {"images": ["data:image/png;base64,aGVsbG8="], "model": "test/image"}
@@ -893,8 +902,8 @@ def test_web_profile_allows_image_generation_in_a_conversation(monkeypatch, tmp_
 
 
 def test_web_profile_requires_a_configured_authenticated_session(monkeypatch):
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
-    monkeypatch.setattr(server, "WEB_AUTH_CONFIG", _web_auth_config())
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "WEB_AUTH_CONFIG", _web_auth_config())
 
     with TestClient(server.app) as client:
         denied = client.get("/sessions")
@@ -913,9 +922,9 @@ def test_web_profile_requires_a_configured_authenticated_session(monkeypatch):
 
 
 def test_web_profile_rejects_an_oversized_request(monkeypatch):
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
-    monkeypatch.setattr(server, "WEB_AUTH_CONFIG", _web_auth_config())
-    monkeypatch.setattr(server, "WEB_RUNTIME_CONFIG", WebRuntimeConfig(max_request_bytes=1))
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "WEB_AUTH_CONFIG", _web_auth_config())
+    monkeypatch.setattr(state, "WEB_RUNTIME_CONFIG", WebRuntimeConfig(max_request_bytes=1))
 
     with TestClient(server.app) as client:
         response = client.post("/auth/login", content=b"{}")
@@ -924,8 +933,8 @@ def test_web_profile_rejects_an_oversized_request(monkeypatch):
 
 
 def test_web_profile_logs_request_metadata(monkeypatch, caplog):
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
-    monkeypatch.setattr(server, "WEB_AUTH_CONFIG", _web_auth_config())
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "WEB_AUTH_CONFIG", _web_auth_config())
     caplog.set_level(logging.INFO, logger="uvicorn.error")
 
     with TestClient(server.app) as client:

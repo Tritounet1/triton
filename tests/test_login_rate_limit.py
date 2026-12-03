@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 import server
+from triton.api import state
 from triton.deployment import DeploymentProfile, WebAuthConfig
 from triton.login_rate_limit import LoginRateLimiter, load_login_rate_limiter
 
@@ -25,13 +26,13 @@ def clock() -> FakeClock:
 @pytest.fixture
 def web_client(monkeypatch, clock):
     limiter = LoginRateLimiter(max_attempts=3, window_seconds=60, clock=clock)
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
     monkeypatch.setattr(
-        server,
+        state,
         "WEB_AUTH_CONFIG",
         WebAuthConfig(username="admin", password="password", session_secret="test-secret"),
     )
-    monkeypatch.setattr(server, "WEB_LOGIN_RATE_LIMITER", limiter)
+    monkeypatch.setattr(state, "WEB_LOGIN_RATE_LIMITER", limiter)
     with TestClient(server.app) as client:
         yield client
 
@@ -136,3 +137,44 @@ def test_limiter_ignores_forwarded_headers_from_an_untrusted_peer(web_client):
         ]
 
     assert statuses == [401, 401, 401, 429]
+
+
+def test_login_with_non_ascii_credentials_is_rejected_not_a_server_error(web_client):
+    response = web_client.post("/auth/login", json={"username": "admïn", "password": "pässwörd"})
+
+    assert response.status_code == 401
+
+
+def test_login_accepts_matching_non_ascii_credentials(monkeypatch, web_client):
+    monkeypatch.setattr(
+        state,
+        "WEB_AUTH_CONFIG",
+        WebAuthConfig(username="admïn", password="pässwörd", session_secret="test-secret"),
+    )
+
+    response = web_client.post("/auth/login", json={"username": "admïn", "password": "pässwörd"})
+
+    assert response.status_code == 200
+
+
+def test_limiter_prunes_expired_entries_once_it_tracks_too_many_clients(clock):
+    limiter = LoginRateLimiter(max_attempts=2, window_seconds=60, clock=clock, prune_threshold=3)
+    for host in ("10.0.0.1", "10.0.0.2", "10.0.0.3"):
+        limiter.record_failure(host)
+    clock.now += 60
+    limiter.record_failure("10.0.0.4")
+
+    assert len(limiter._attempts) == 1
+    assert limiter.retry_after("10.0.0.4") is None
+
+
+def test_limiter_keeps_active_entries_when_pruning(clock):
+    limiter = LoginRateLimiter(max_attempts=1, window_seconds=60, clock=clock, prune_threshold=2)
+    limiter.record_failure("10.0.0.1")
+    clock.now += 30
+    limiter.record_failure("10.0.0.2")
+    clock.now += 30
+    limiter.record_failure("10.0.0.3")
+
+    assert set(limiter._attempts) == {"10.0.0.2", "10.0.0.3"}
+    assert limiter.retry_after("10.0.0.2") == 30

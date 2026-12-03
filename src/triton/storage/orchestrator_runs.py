@@ -1,7 +1,7 @@
 """Persists in-flight orchestrator runs to disk (one JSON file per run,
 orchestrator_runs/<id>.json) so a harness restart doesn't silently lose
 one - see agents/orchestrator.py's resume_incomplete_runs(), called once
-at startup (server.py's lifespan). Deliberately dumb here: this module
+at startup (api/app.py's lifespan). Deliberately dumb here: this module
 only reads/writes plain JSON-safe dicts, the dataclass<->dict conversion
 lives in orchestrator.py itself (OrchestratorRun/Subtask are defined
 there, and this module can't import them back without a circular

@@ -12,7 +12,8 @@ fake reply sequence."""
 
 import pytest
 
-import server
+from triton.api import chat as chat_api
+from triton.llm import agent_loop
 from triton.llm.api import ChatResult
 from triton.storage import sessions, settings
 
@@ -21,9 +22,8 @@ from triton.storage import sessions, settings
 def _isolated_storage(tmp_path, monkeypatch):
     sessions_dir = tmp_path / "sessions"
     monkeypatch.setattr(sessions, "SESSIONS_DIR", sessions_dir)
-    monkeypatch.setattr(server, "SESSIONS_DIR", sessions_dir)
     monkeypatch.setattr(settings, "SETTINGS_FILE", tmp_path / "settings.json")
-    monkeypatch.setattr(server, "is_api_key_configured", lambda: True)
+    monkeypatch.setattr(chat_api, "is_api_key_configured", lambda: True)
 
 
 def _empty_reply(finish_reason: str | None) -> ChatResult:
@@ -68,7 +68,7 @@ def _stream_stub(monkeypatch, replies):
         index = min(len(calls) - 1, len(replies) - 1)
         yield replies[index]
 
-    monkeypatch.setattr(server, "timed_stream_chat", fake_timed_stream_chat)
+    monkeypatch.setattr(agent_loop, "timed_stream_chat", fake_timed_stream_chat)
     return calls
 
 
@@ -76,7 +76,7 @@ def test_length_truncated_reply_is_retried_with_a_nudge(tmp_path, monkeypatch):
     calls = _stream_stub(monkeypatch, [_empty_reply(finish_reason="length"), _text_reply("done")])
 
     events = list(
-        server.run_chat_stream(_session_path(tmp_path), [{"role": "user", "content": "hi"}])
+        chat_api.run_chat_stream(_session_path(tmp_path), [{"role": "user", "content": "hi"}])
     )
 
     assert len(calls) == 2
@@ -91,7 +91,7 @@ def test_a_genuinely_empty_reply_is_also_retried_with_a_nudge(tmp_path, monkeypa
     calls = _stream_stub(monkeypatch, [_empty_reply(finish_reason="stop"), _text_reply("done")])
 
     events = list(
-        server.run_chat_stream(_session_path(tmp_path), [{"role": "user", "content": "hi"}])
+        chat_api.run_chat_stream(_session_path(tmp_path), [{"role": "user", "content": "hi"}])
     )
 
     assert len(calls) == 2
@@ -104,10 +104,10 @@ def test_stops_after_too_many_consecutive_empty_replies(tmp_path, monkeypatch):
     calls = _stream_stub(monkeypatch, [_empty_reply(finish_reason="stop")])
 
     events = list(
-        server.run_chat_stream(_session_path(tmp_path), [{"role": "user", "content": "hi"}])
+        chat_api.run_chat_stream(_session_path(tmp_path), [{"role": "user", "content": "hi"}])
     )
 
-    assert len(calls) == server.MAX_CONSECUTIVE_EMPTY_REPLIES + 1
+    assert len(calls) == agent_loop.MAX_CONSECUTIVE_EMPTY_REPLIES + 1
     error_events = [e for e in events if "event: error" in e]
     assert len(error_events) == 1
     assert "giving up" in error_events[0]
@@ -126,10 +126,10 @@ def test_a_real_reply_resets_the_empty_streak(tmp_path, monkeypatch):
         else:
             yield _text_reply(f"reply {call_count}")
 
-    monkeypatch.setattr(server, "timed_stream_chat", fake_timed_stream_chat)
+    monkeypatch.setattr(agent_loop, "timed_stream_chat", fake_timed_stream_chat)
 
     events = list(
-        server.run_chat_stream(_session_path(tmp_path), [{"role": "user", "content": "hi"}])
+        chat_api.run_chat_stream(_session_path(tmp_path), [{"role": "user", "content": "hi"}])
     )
 
     assert not any("giving up" in e for e in events)

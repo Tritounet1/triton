@@ -1,6 +1,6 @@
 """The API is meant to be usable on its own (curl, scripts) via the
 auto-generated docs at /docs, without the desktop app or CLI - see
-server.py's OPENAPI_TAGS. /docs serves Scalar (get_scalar_api_reference),
+api/app.py's OPENAPI_TAGS. /docs serves Scalar (get_scalar_api_reference),
 not FastAPI's own default Swagger UI (disabled via docs_url=None) - these
 pin down that swap alongside the two ways the tagging could quietly rot:
 a new route landing with no tag (back to one flat untagged list), or a

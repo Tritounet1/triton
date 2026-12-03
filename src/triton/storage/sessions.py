@@ -167,8 +167,8 @@ def yolo_path(session_id: str) -> Path:
 
 
 def is_yolo_enabled(session_id: str) -> bool:
-    """The /yolo command's own state (see server.py's POST
-    /sessions/{id}/yolo): while on, run_chat_stream skips the
+    """The /yolo command's own state (see api/sessions.py's POST
+    /sessions/{id}/yolo): while on, run_agent_loop skips the
     confirmation prompt for every non-read-only tool call in THIS
     conversation only, the same way an individual tool already skipped
     with "always allow" does (load_always_allowed). Doesn't touch
@@ -193,7 +193,7 @@ def model_path(session_id: str) -> Path:
 
 def load_session_model(session_id: str) -> str | None:
     """Model override for THIS conversation only (set via the /model
-    command - see server.py's PUT /sessions/{id}/model), taking priority
+    command - see api/sessions.py's PUT /sessions/{id}/model), taking priority
     over the global default (settings.json) for every turn in this
     session. Stored separately from the history, like the title/project:
     a conversation with no override has no such file."""
@@ -231,7 +231,7 @@ def append_session_memory(session_id: str, note: str) -> None:
 
 def set_session_memory(session_id: str, content: str) -> None:
     """Overwrites the whole file - the memory browser's save action (see
-    server.py's PUT /sessions/{id}/memory), letting the user edit/delete
+    api/memory.py's PUT /sessions/{id}/memory), letting the user edit/delete
     notes by hand instead of only ever appending one at a time."""
     SESSIONS_DIR.mkdir(parents=True, exist_ok=True)
     memory_path(session_id).write_text(content)

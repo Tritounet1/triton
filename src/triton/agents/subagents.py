@@ -203,7 +203,7 @@ def _run(
             if not reply.tool_calls:
                 if reply.content is None and reply.finish_reason == "length":
                     # cut off before producing anything usable (see
-                    # server.py's run_chat_stream for the full story) -
+                    # llm/agent_loop.py's run_agent_loop for the full story) -
                     # recoverable, nudge it and let the loop retry rather
                     # than reporting a hollow "no text" result.
                     messages.append(

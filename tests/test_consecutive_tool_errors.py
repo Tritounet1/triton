@@ -1,4 +1,4 @@
-"""server.py's MAX_CONSECUTIVE_TOOL_ERRORS: a tool call failing over and
+"""llm/agent_loop.py's MAX_CONSECUTIVE_TOOL_ERRORS: a tool call failing over and
 over (the model repeating the same broken call, or hallucinating a tool
 name that doesn't exist) is a much stronger "genuinely stuck" signal than
 iteration count alone - the real replacement for MAX_ITERATIONS having
@@ -16,19 +16,16 @@ from openai.types.chat import (
 )
 from openai.types.chat.chat_completion_message_function_tool_call import Function
 
-import server
+from triton.api import chat as chat_api
+from triton.llm import agent_loop, chat_loop
 from triton.llm.api import ChatResult
 from triton.storage import sessions, settings
 
 
 @pytest.fixture(autouse=True)
 def _isolated_storage(tmp_path, monkeypatch):
-    # server.py does `from triton.storage.sessions import SESSIONS_DIR`, its
-    # own separate name bound at import time - both need patching (see
-    # test_compact_command.py for the same footgun).
     sessions_dir = tmp_path / "sessions"
     monkeypatch.setattr(sessions, "SESSIONS_DIR", sessions_dir)
-    monkeypatch.setattr(server, "SESSIONS_DIR", sessions_dir)
     monkeypatch.setattr(settings, "SETTINGS_FILE", tmp_path / "settings.json")
 
 
@@ -58,7 +55,7 @@ def _session_path(tmp_path):
 
 
 def test_stops_after_too_many_consecutive_tool_errors(tmp_path, monkeypatch):
-    monkeypatch.setattr(server, "is_api_key_configured", lambda: True)
+    monkeypatch.setattr(chat_api, "is_api_key_configured", lambda: True)
     calls: list[int] = []
 
     def fake_timed_stream_chat(*_args, **_kwargs):
@@ -67,24 +64,24 @@ def test_stops_after_too_many_consecutive_tool_errors(tmp_path, monkeypatch):
         # deterministic failure with no filesystem/network dependency
         yield _tool_call_result("this_tool_does_not_exist")
 
-    monkeypatch.setattr(server, "timed_stream_chat", fake_timed_stream_chat)
+    monkeypatch.setattr(agent_loop, "timed_stream_chat", fake_timed_stream_chat)
 
     events = list(
-        server.run_chat_stream(_session_path(tmp_path), [{"role": "user", "content": "hi"}])
+        chat_api.run_chat_stream(_session_path(tmp_path), [{"role": "user", "content": "hi"}])
     )
 
     # stopped exactly at the threshold, nowhere near MAX_ITERATIONS
-    assert len(calls) == server.MAX_CONSECUTIVE_TOOL_ERRORS
+    assert len(calls) == agent_loop.MAX_CONSECUTIVE_TOOL_ERRORS
     error_events = [e for e in events if "event: error" in e]
     assert len(error_events) == 1
-    assert f"{server.MAX_CONSECUTIVE_TOOL_ERRORS}" in error_events[0]
+    assert f"{agent_loop.MAX_CONSECUTIVE_TOOL_ERRORS}" in error_events[0]
     assert "échoué d'affilée" in error_events[0]
 
 
 def test_a_successful_tool_call_resets_the_streak(tmp_path, monkeypatch):
     """A success between failures must not let them accumulate towards
     the threshold - only a genuine unbroken streak trips it."""
-    monkeypatch.setattr(server, "is_api_key_configured", lambda: True)
+    monkeypatch.setattr(chat_api, "is_api_key_configured", lambda: True)
     call_count = 0
 
     def fake_timed_stream_chat(*_args, **_kwargs):
@@ -92,18 +89,18 @@ def test_a_successful_tool_call_resets_the_streak(tmp_path, monkeypatch):
         call_count += 1
         # MAX_CONSECUTIVE_TOOL_ERRORS - 1 failures, then one success,
         # repeated for as long as the loop keeps running
-        cycle_position = (call_count - 1) % server.MAX_CONSECUTIVE_TOOL_ERRORS
-        if cycle_position == server.MAX_CONSECUTIVE_TOOL_ERRORS - 1:
+        cycle_position = (call_count - 1) % agent_loop.MAX_CONSECUTIVE_TOOL_ERRORS
+        if cycle_position == agent_loop.MAX_CONSECUTIVE_TOOL_ERRORS - 1:
             yield _tool_call_result("todo_write", todos=[])
         else:
             yield _tool_call_result("this_tool_does_not_exist")
 
-    monkeypatch.setattr(server, "timed_stream_chat", fake_timed_stream_chat)
+    monkeypatch.setattr(agent_loop, "timed_stream_chat", fake_timed_stream_chat)
 
     events = list(
-        server.run_chat_stream(_session_path(tmp_path), [{"role": "user", "content": "hi"}])
+        chat_api.run_chat_stream(_session_path(tmp_path), [{"role": "user", "content": "hi"}])
     )
 
     assert not any("échoué d'affilée" in e for e in events)
     # ran all the way to MAX_ITERATIONS - the breaker never tripped
-    assert call_count == server.MAX_ITERATIONS
+    assert call_count == chat_loop.MAX_ITERATIONS

@@ -189,7 +189,7 @@ def is_tavily_configured() -> bool:
     """Whether web_search will try Tavily at all (Settings UI key or
     TAVILY_API_KEY env var) - unlike is_api_key_configured() (api.py),
     False here isn't fatal, it just means every search goes straight to
-    the DuckDuckGo fallback. Used by server.py's GET /settings/tavily_key
+    the DuckDuckGo fallback. Used by api/settings.py's GET /settings/tavily_key
     to show the same configured/not-configured badge the OpenRouter key
     already gets."""
     return _effective_tavily_key() is not None

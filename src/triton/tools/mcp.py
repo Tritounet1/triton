@@ -1,6 +1,6 @@
 """Lets the model configure a new MCP server itself, instead of the user
 always having to do it by hand in the Settings UI (POST /mcp/servers in
-server.py does the exact same thing, for that UI). triton.mcp_client is
+api/mcp.py does the exact same thing, for that UI). triton.mcp_client is
 imported lazily inside the function body, not at module level: it does
 `from triton.tools import TOOLS_REGISTRY, ...` itself (see its own
 docstring), so importing it here at module level would be circular -
