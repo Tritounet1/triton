@@ -38,12 +38,12 @@ export function SnapshotSection({ sessionId, onOpenHistory }: SnapshotSectionPro
   if (!sessionId || points.length === 0) return null;
 
   return (
-    <div className="border-b border-border px-2 py-2">
+    <div className="px-3 pt-3.5">
       {/* vertical stack rather than one line: the side panel is too narrow
           for the sentence + button side by side without the text getting
           squeezed - see the conversation where the banner rendered as 3
           stacked "columns" in a narrow panel */}
-      <div className="flex flex-col gap-1.5 rounded-md px-2 py-1.5">
+      <div className="flex flex-col gap-1.5 rounded-[10px] border border-line px-2.5 py-2">
         <Text size="sm" color="secondary">
           {points.length} sauvegarde{points.length > 1 ? "s" : ""} interne
           {points.length > 1 ? "s" : ""} disponible{points.length > 1 ? "s" : ""}

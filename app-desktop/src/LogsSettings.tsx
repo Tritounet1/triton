@@ -123,11 +123,11 @@ interface StatTileProps {
 
 function StatTile({ label, value }: StatTileProps) {
   return (
-    <div className="rounded-xl border border-border bg-surface px-4 py-3">
-      <Text size="2xs" color="secondary" className="block uppercase tracking-wide">
+    <div className="rounded-xl border border-line bg-surface px-4 py-3">
+      <Text size="2xs" color="secondary" className="block">
         {label}
       </Text>
-      <Text size="xl" weight="semibold" className="block">
+      <Text size="xl" weight="semibold" className="block tabular-nums tracking-[-0.01em]">
         {value}
       </Text>
     </div>
@@ -226,11 +226,11 @@ function DailyBarChart({ days, title, getValue }: DailyBarChartProps) {
   const max = Math.max(1, ...days.map(getValue));
 
   return (
-    <div className="rounded-xl border border-border bg-surface px-4 py-4">
-      <Text size="2xs" color="secondary" className="mb-3 block uppercase tracking-wide">
+    <div className="rounded-xl border border-line bg-surface px-4 py-4">
+      <Text size="sm" weight="medium" className="mb-3 block">
         {title}
       </Text>
-      <div className="flex items-end gap-1.5" style={{ height: CHART_HEIGHT_PX }}>
+      <div className="flex items-end gap-1.5 border-b border-line" style={{ height: CHART_HEIGHT_PX }}>
         {days.map((d) => {
           const value = getValue(d);
           return (
@@ -240,7 +240,7 @@ function DailyBarChart({ days, title, getValue }: DailyBarChartProps) {
                 // bars and tooltip nearly indistinguishable, everything
                 // read as one dark block - softer vivid blue, same color
                 // as the "info" badge/text used elsewhere.
-                className="flex-1 rounded-t bg-blue-vivid transition-[height] hover:opacity-80"
+                className="flex-1 rounded-t bg-brand transition-[height] hover:opacity-80"
                 style={{ height: `${Math.max(value > 0 ? 3 : 0, (value / max) * 100)}%` }}
               />
             </Tooltip>
@@ -540,7 +540,7 @@ export function LogsSettings() {
   return (
     <div>
       <div className="mb-4 flex items-center justify-between">
-        <Text size="lg" weight="semibold">
+        <Text size="lg" weight="semibold" className="text-[20px] tracking-[-0.01em]">
           Logs &amp; coûts
         </Text>
         <IconButton
@@ -580,7 +580,7 @@ export function LogsSettings() {
                 <Text size="sm" weight="semibold" className="mb-2 block">
                   Répartition mensuelle par modèle
                 </Text>
-                <div className="overflow-hidden rounded-xl border border-border">
+                <div className="overflow-hidden rounded-xl border border-line">
                   <Table
                     data={costSummary.by_model}
                     columns={summaryModelColumns}
@@ -593,7 +593,7 @@ export function LogsSettings() {
                 <Text size="sm" weight="semibold" className="mb-2 block">
                   Répartition mensuelle par projet
                 </Text>
-                <div className="overflow-hidden rounded-xl border border-border">
+                <div className="overflow-hidden rounded-xl border border-line">
                   <Table
                     data={costSummary.by_project}
                     columns={summaryProjectColumns}
@@ -610,7 +610,7 @@ export function LogsSettings() {
             <DailyBarChart days={days} title="Coût par jour" getValue={(d) => d.cost} />
           </div>
 
-          <div className="mb-8 flex items-end gap-3 rounded-xl border border-border bg-surface px-4 py-3">
+          <div className="mb-8 flex items-end gap-3 rounded-xl border border-line bg-surface px-4 py-3">
             <NumberInput
               label="Budget mensuel (USD)"
               value={budgetInput}
@@ -647,7 +647,7 @@ export function LogsSettings() {
               />
             )}
           </div>
-          <div className="mb-8 overflow-hidden rounded-xl border border-border">
+          <div className="mb-8 overflow-hidden rounded-xl border border-line">
             <Table data={visibleModelCalls} columns={modelColumns} density="compact" hasHover />
           </div>
 
@@ -666,7 +666,7 @@ export function LogsSettings() {
               />
             )}
           </div>
-          <div className="overflow-hidden rounded-xl border border-border">
+          <div className="overflow-hidden rounded-xl border border-line">
             <Table data={visibleToolCalls} columns={toolColumns} density="compact" hasHover />
           </div>
         </>

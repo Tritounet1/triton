@@ -119,9 +119,9 @@ function MemoryScopeCard({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-2xl border border-border bg-surface px-4 py-4 transition-colors hover:border-accent">
+    <section className="rounded-xl border border-line bg-surface px-4 py-4 transition-colors hover:border-line-strong">
       <div className="mb-4 flex items-start gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-muted text-accent">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-raised text-ink-secondary">
           {icon}
         </div>
         <div className="min-w-0 flex-1 pt-0.5">
@@ -177,17 +177,17 @@ export function MemorySettings() {
   return (
     <div>
       <div className="mb-4 pr-8">
-        <Text size="lg" weight="semibold" className="mb-1 block">
+        <Text size="lg" weight="semibold" className="text-[20px] tracking-[-0.01em] mb-1 block">
           Mémoire
         </Text>
-        <Text size="sm" color="secondary" className="block max-w-xl">
+        <Text size="sm" color="secondary" className="block max-w-[560px]">
           Consulte et corrige ce que le modèle a retenu dans chaque contexte, sans ouvrir les
           fichiers de mémoire à la main.
         </Text>
       </div>
 
-      <div className="mb-4 flex items-start gap-3 rounded-xl bg-accent-muted px-4 py-3">
-        <div className="mt-0.5 shrink-0 text-accent">
+      <div className="mb-4 flex items-start gap-3 rounded-xl bg-raised px-4 py-3">
+        <div className="mt-0.5 shrink-0 text-ink-secondary">
           <BrainIcon className="h-4 w-4" />
         </div>
         <Text size="2xs" color="secondary">

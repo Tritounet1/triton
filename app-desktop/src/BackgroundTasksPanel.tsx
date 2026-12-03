@@ -14,7 +14,7 @@ export function BackgroundTasksPanel({ tasks, onOpen, onStop, onDelete }: Backgr
   if (tasks.length === 0) return null;
 
   return (
-    <aside aria-label="Tâches en arrière-plan" className="flex h-full w-80 shrink-0 flex-col border-l border-border bg-body">
+    <aside aria-label="Tâches en arrière-plan" className="flex h-full w-80 shrink-0 flex-col border-l border-line bg-ground">
       <BackgroundTasksSection tasks={tasks} onOpen={onOpen} onStop={onStop} onDelete={onDelete} />
     </aside>
   );

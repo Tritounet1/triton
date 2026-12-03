@@ -9,7 +9,7 @@ interface DesktopTitlebarProps {
 /** macOS traffic-light companion bar. The drag region must stay in its own component. */
 export function DesktopTitlebar({ sidebarCollapsed, onToggleSidebar }: DesktopTitlebarProps) {
   return (
-    <div className="flex h-[44px] shrink-0 items-center border-b border-border bg-surface pl-[84px]">
+    <div className="flex h-[44px] shrink-0 items-center border-b border-line bg-ground pl-[84px]">
       <IconButton
         label={sidebarCollapsed ? "Afficher la barre latérale" : "Masquer la barre latérale"}
         icon={<SidebarIcon />}

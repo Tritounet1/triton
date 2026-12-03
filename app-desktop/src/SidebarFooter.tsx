@@ -19,16 +19,16 @@ export function SidebarFooter({
   const subtitle = isWebDeployment ? host : "Workspace local";
 
   return (
-    <div className="flex items-center gap-2.5 rounded-xl border border-line bg-surface p-2.5">
+    <div className="flex items-center gap-2.5 border-t border-line px-1 pt-2.5">
       <span
         aria-hidden="true"
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-muted text-[13px] font-semibold text-brand-text"
+        className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-brand-muted text-[13px] font-semibold text-brand-text"
       >
         {isWebDeployment ? (host.charAt(0).toUpperCase() || "W") : "T"}
       </span>
       <div className="flex min-w-0 flex-1 flex-col leading-tight">
         <span className="truncate text-[13px] font-medium text-primary">{title}</span>
-        <span className="truncate text-xs text-secondary">{subtitle}</span>
+        <span className={`truncate text-xs text-ink-secondary ${isWebDeployment ? "font-mono" : ""}`}>{subtitle}</span>
       </div>
       <IconButton
         label={themeMode === "dark" ? "Passer en thème clair" : "Passer en thème sombre"}

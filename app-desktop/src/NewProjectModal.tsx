@@ -109,7 +109,7 @@ export function NewProjectModal({
     >
       <div className="flex flex-col gap-5 p-6">
         <div className="flex items-start justify-between gap-3">
-          <Text size="lg" weight="semibold">
+          <Text size="lg" weight="semibold" className="text-lg tracking-tight">
             Créer un projet
           </Text>
           <IconButton
@@ -140,7 +140,7 @@ export function NewProjectModal({
             <Text size="sm" color="secondary">
               Un workspace isolé sera créé pour ce projet.
             </Text>
-            <div className="flex gap-2" role="group" aria-label="Source du projet">
+            <div className="grid grid-cols-3 gap-2" role="group" aria-label="Source du projet">
               {([
                 ["empty", "Vide"],
                 ["git", "Dépôt Git"],
@@ -151,6 +151,7 @@ export function NewProjectModal({
                   label={label}
                   size="sm"
                   variant={source === value ? "primary" : "secondary"}
+                  className="w-full"
                   onClick={() => {
                     setSource(value);
                   }}
@@ -174,7 +175,7 @@ export function NewProjectModal({
                   onChange={(event) => {
                     setTemplate(event.target.value);
                   }}
-                  className="rounded-md border border-border bg-surface px-3 py-2 text-sm"
+                  className="h-10 rounded-[9px] border border-line-strong bg-surface px-3 text-sm"
                 >
                   <option value="python">Python</option>
                   <option value="react">React</option>
@@ -207,7 +208,7 @@ export function NewProjectModal({
           </Text>
         )}
 
-        <div className="flex justify-end gap-2">
+        <div className="flex justify-end gap-2 pt-1">
           <Button label="Annuler" variant="ghost" onClick={handleClose} />
           <Button
             label="Créer un projet"

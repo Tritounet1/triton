@@ -16,17 +16,17 @@ export function RichCard({ card }: { card: RichCardData }) {
           void openUrl(card.url);
         }
       }}
-      className="flex w-full items-start gap-3 rounded-xl border border-border bg-surface px-4 py-3 text-left transition-colors hover:border-accent"
+      className="flex w-full items-center gap-3 rounded-xl border border-line bg-surface px-3.5 py-3 text-left transition-colors hover:border-line-strong hover:bg-ground"
     >
-      <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-muted text-accent">
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] bg-accent-muted text-brand">
         {card.kind === "map" ? (
-          <MapPinIcon className="h-5 w-5" />
+          <MapPinIcon className="h-[18px] w-[18px]" />
         ) : (
-          <LinkIcon className="h-5 w-5" />
+          <LinkIcon className="h-[18px] w-[18px]" />
         )}
       </div>
       <div className="min-w-0 flex-1">
-        <Text weight="semibold" className="block truncate">
+        <Text weight="medium" className="block truncate">
           {card.title}
         </Text>
         {card.subtitle && (
@@ -34,7 +34,7 @@ export function RichCard({ card }: { card: RichCardData }) {
             {card.subtitle}
           </Text>
         )}
-        <Text size="2xs" color="secondary" className="mt-1 block truncate">
+        <Text size="2xs" color="secondary" className="mt-0.5 block truncate font-mono">
           {card.url}
         </Text>
       </div>

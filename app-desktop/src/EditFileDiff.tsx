@@ -16,12 +16,12 @@ export function EditFileDiff({
   newString: string;
 }) {
   return (
-    <div className="max-h-64 overflow-y-auto rounded-lg font-mono text-xs">
+    <div className="max-h-64 overflow-y-auto rounded-lg border border-line bg-surface py-1.5 font-mono text-xs leading-[1.7]">
       {oldString !== "" &&
         oldString.split("\n").map((line, i) => (
           <div
             key={`old-${i}`}
-            className="whitespace-pre bg-error-muted px-2 py-0.5 text-error"
+            className="whitespace-pre bg-error-muted px-3 text-error"
           >
             <span className="select-none opacity-60">- </span>
             {line}
@@ -31,7 +31,7 @@ export function EditFileDiff({
         newString.split("\n").map((line, i) => (
           <div
             key={`new-${i}`}
-            className="whitespace-pre bg-success-muted px-2 py-0.5 text-success"
+            className="whitespace-pre bg-success-muted px-3 text-success"
           >
             <span className="select-none opacity-60">+ </span>
             {line}
@@ -139,7 +139,7 @@ export function SelectableEditFileEdits({
   return (
     <div className="flex flex-col gap-3">
       {[...byPath.entries()].map(([path, hunks]) => (
-        <label key={path} className="flex cursor-pointer flex-col gap-1 rounded-lg border border-border p-2">
+        <label key={path} className="flex cursor-pointer flex-col gap-1.5 rounded-lg border border-line bg-surface p-2">
           <span className="flex items-center gap-2 text-xs font-medium">
             <input
               type="checkbox"

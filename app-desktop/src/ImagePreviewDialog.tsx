@@ -29,8 +29,8 @@ export function ImagePreviewDialog({
     >
       {image && (
         <div className="flex max-h-[90dvh] flex-col">
-          <div className="flex items-center justify-between border-b border-border px-4 py-3">
-            <Text size="sm" weight="semibold">
+          <div className="flex items-center justify-between border-b border-line py-3.5 pl-5 pr-4">
+            <Text weight="semibold">
               Image générée
             </Text>
             <IconButton
@@ -43,14 +43,14 @@ export function ImagePreviewDialog({
               }}
             />
           </div>
-          <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-surface-raised p-4">
+          <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-raised p-5">
             <img
               src={image}
               alt="Image générée en grand format"
-              className="max-h-[68dvh] max-w-full object-contain"
+              className="max-h-[68dvh] max-w-full rounded-[10px] object-contain"
             />
           </div>
-          <div className="flex flex-wrap justify-end gap-2 border-t border-border px-4 py-3">
+          <div className="flex flex-wrap justify-end gap-2 border-t border-line py-3.5 pl-5 pr-4">
             <Button
               label="Télécharger"
               icon={<DownloadIcon />}

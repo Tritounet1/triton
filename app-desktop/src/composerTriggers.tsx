@@ -104,12 +104,12 @@ export const composerTriggers: ChatComposerTrigger[] = [
       const description = (item as SearchableItem<{ description: string }>)
         .auxiliaryData?.description;
       return (
-        <div className="flex flex-col gap-0.5 px-2 py-1.5">
-          <Text size="sm" weight="medium">
+        <div className="flex items-baseline gap-3 px-2 py-1.5">
+          <Text size="sm" weight="medium" className="w-36 shrink-0 font-mono">
             /{item.label}
           </Text>
           {description && (
-            <Text size="2xs" color="secondary">
+            <Text size="sm" color="secondary" className="min-w-0">
               {description}
             </Text>
           )}

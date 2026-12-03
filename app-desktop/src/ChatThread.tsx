@@ -92,6 +92,7 @@ export function ChatThread({
                 className="animate-fade-in"
               >
                 <ChatMessageBubble
+                  className="rounded-[14px] bg-raised text-primary"
                   metadata={
                     <ChatMessageMetadata
                       timestamp={
@@ -110,7 +111,7 @@ export function ChatThread({
                                 group.msg.text,
                               );
                             }}
-                            className="inline-flex items-center gap-1 text-secondary hover:text-primary"
+                            className="inline-flex items-center gap-1 text-ink-tertiary hover:text-primary"
                             title="Modifier"
                             aria-label="Modifier"
                           >
@@ -129,7 +130,7 @@ export function ChatThread({
                             key={i}
                             src={src}
                             alt=""
-                            className="max-h-48 rounded-md border border-border object-cover"
+                            className="max-h-48 rounded-lg border border-line object-cover"
                           />
                         ))}
                       </div>
@@ -140,7 +141,7 @@ export function ChatThread({
                         {group.msg.files.map((f, i) => (
                           <div
                             key={i}
-                            className="flex items-center gap-1.5 rounded-md border border-border px-2 py-1"
+                            className="flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2 py-1"
                           >
                             <FileIcon className="h-4 w-4 shrink-0 text-secondary" />
                             <Text size="2xs">{f.name}</Text>
@@ -169,7 +170,7 @@ export function ChatThread({
                           8,
                           editingText.split("\n").length + 1,
                         )}
-                        className="w-full resize-none rounded-md border border-border bg-transparent p-2 text-sm"
+                        className="w-full resize-none rounded-[9px] border border-line-strong bg-surface px-2.5 py-2 text-sm outline-none focus:border-brand"
                       />
                       <div className="flex justify-end gap-2">
                         <Button
@@ -249,7 +250,7 @@ export function ChatThread({
                 <Avatar
                   name={messageAvatar.name}
                   src={messageAvatar.logo}
-                  size={36}
+                  size={32}
                   // belt-and-suspenders on top of `size`: last time,
                   // the image (1024x1024 at the source) ended up
                   // rendering at its native size instead of being
@@ -258,7 +259,7 @@ export function ChatThread({
                   // back). Fixed w-/h- + overflow-hidden on this same
                   // element force a hard cap regardless of the
                   // Avatar component's internal sizing.
-                  className="h-9 w-9 shrink-0 overflow-hidden"
+                  className="h-7 w-7 shrink-0 overflow-hidden rounded-lg"
                 />
               }
               name="Triton"
@@ -269,7 +270,7 @@ export function ChatThread({
                     <button
                       type="button"
                       key={`${src.slice(0, 48)}-${imageIndex}`}
-                      className="block overflow-hidden rounded-xl border border-border bg-surface"
+                      className="block overflow-hidden rounded-xl border border-line bg-surface"
                       title="Agrandir l’image"
                       onClick={() => {
                         onPreviewImage(src);
@@ -308,7 +309,7 @@ export function ChatThread({
                 return block.kind === "tools" ? (
                   <ChatToolCalls
                     key={bi}
-                    className="animate-fade-in"
+                    className="animate-fade-in rounded-xl border border-line bg-surface px-3 py-1"
                     defaultIsExpanded
                     calls={block.items.map((t) => {
                       const isSubtask =
@@ -365,12 +366,12 @@ export function ChatThread({
                 }
                 footer={
                   lastIsText && lastItem.text ? (
-                    <div className="inline-flex items-center gap-3">
+                    <div className="inline-flex items-center gap-1">
                       <button
                         onClick={() => {
                           onCopy(lastItem.text, gi);
                         }}
-                        className="inline-flex items-center gap-1 text-secondary hover:text-primary"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-[7px] text-ink-tertiary hover:bg-raised hover:text-primary"
                         title="Copier"
                         aria-label="Copier"
                       >
@@ -398,7 +399,7 @@ export function ChatThread({
                               );
                             }
                           }}
-                          className="inline-flex items-center gap-1 text-secondary hover:text-primary"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-[7px] text-ink-tertiary hover:bg-raised hover:text-primary"
                           title="Regenerer"
                           aria-label="Regenerer"
                         >
@@ -422,8 +423,8 @@ export function ChatThread({
             <Avatar
               name={modelAvatar(inFlightModel).name}
               src={modelAvatar(inFlightModel).logo}
-              size={36}
-              className="h-9 w-9 shrink-0 overflow-hidden"
+              size={32}
+              className="h-7 w-7 shrink-0 overflow-hidden rounded-lg"
             />
           }
           name="Triton"

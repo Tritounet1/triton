@@ -1,5 +1,5 @@
 import { IconButton } from "@astryxdesign/core/IconButton";
-import { ChevronRightIcon, PanelRightIcon } from "./icons";
+import { PanelRightIcon } from "./icons";
 import { ProjectTile } from "./ProjectTile";
 
 export type AgentStatus = "idle" | "running" | "awaiting";
@@ -29,42 +29,44 @@ export function ChatHeader({
   onTogglePanel,
 }: ChatHeaderProps) {
   return (
-    <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-3 border-b border-line px-5 py-2.5">
+    <header className="flex min-h-[52px] shrink-0 flex-wrap items-center gap-2.5 border-b border-line bg-surface px-5 py-2">
       <nav aria-label="Fil d’Ariane" className="flex min-w-0 flex-1 items-center gap-2 text-sm">
         {projectName && (
           <>
-            <span className="flex shrink-0 items-center gap-2 text-secondary">
+            <span className="flex shrink-0 items-center gap-2 text-ink-secondary">
               <ProjectTile name={projectName} />
               {projectName}
             </span>
-            <ChevronRightIcon className="h-3.5 w-3.5 shrink-0 text-disabled" />
+            <span aria-hidden="true" className="shrink-0 text-disabled">
+              /
+            </span>
           </>
         )}
         <span className="truncate font-semibold text-primary">{title}</span>
         {status !== "idle" && (
           <span
             role="status"
-            className={`ml-1 inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${
-              status === "awaiting" ? "bg-warn-icon text-warn-text" : "bg-brand-muted text-brand-text"
+            className={`ml-1.5 inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium ${
+              status === "awaiting" ? "bg-warn-bg text-warn-text ring-1 ring-warn-border ring-inset" : "bg-brand-muted text-brand-text"
             }`}
           >
             <span
               className={`h-1.5 w-1.5 rounded-full ${
-                status === "awaiting" ? "bg-warn-text" : "animate-pulse bg-brand"
+                status === "awaiting" ? "bg-[#d9711e]" : "animate-pulse bg-brand"
               }`}
             />
             {STATUS_LABEL[status]}
           </span>
         )}
         {yoloEnabled && (
-          <span className="inline-flex shrink-0 items-center rounded-full bg-warn-icon px-2.5 py-0.5 text-xs font-medium text-warn-text">
+          <span className="inline-flex h-6 shrink-0 items-center rounded-full border border-warn-border px-2.5 text-[11px] font-semibold tracking-[0.04em] text-warn-text">
             YOLO
           </span>
         )}
       </nav>
       <div className="flex items-center gap-2">
         {model && (
-          <span className="hidden max-w-56 truncate rounded-md border border-line px-2 py-1 font-mono text-xs text-secondary sm:inline">
+          <span className="hidden max-w-56 truncate rounded-[7px] border border-line px-2 py-[3px] font-mono text-xs text-ink-secondary sm:inline">
             {model}
           </span>
         )}

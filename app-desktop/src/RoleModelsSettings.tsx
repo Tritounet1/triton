@@ -201,21 +201,21 @@ export function RoleModelsSettings() {
     <div>
       <div className="mb-4 flex items-start justify-between gap-4 pr-8">
         <div>
-          <Text size="lg" weight="semibold" className="mb-1 block">
+          <Text size="lg" weight="semibold" className="text-[20px] tracking-[-0.01em] mb-1 block">
             Modèles des rôles
           </Text>
-          <Text size="sm" color="secondary" className="block max-w-xl">
+          <Text size="sm" color="secondary" className="block max-w-[560px]">
             Choisis le modèle le plus adapté à chaque spécialité du mode multi-agent. Seuls les
             modèles compatibles avec les outils sont proposés.
           </Text>
         </div>
         {!loading && roles.length > 0 && (
-          <Badge variant="blue" label={`${roles.length} rôles`} className="shrink-0" />
+          <Badge variant="neutral" label={`${roles.length} rôles`} className="shrink-0" />
         )}
       </div>
 
-      <div className="mb-4 flex items-start gap-3 rounded-xl bg-accent-muted px-4 py-3">
-        <div className="mt-0.5 shrink-0 text-accent">
+      <div className="mb-4 flex items-start gap-3 rounded-xl bg-raised px-4 py-3">
+        <div className="mt-0.5 shrink-0 text-ink-secondary">
           <NetworkIcon className="h-4 w-4" />
         </div>
         <Text size="2xs" color="secondary">
@@ -235,7 +235,7 @@ export function RoleModelsSettings() {
           {[0, 1, 2, 3].map((item) => (
             <div
               key={item}
-              className="h-24 animate-pulse rounded-2xl border border-border bg-muted"
+              className="h-24 animate-pulse rounded-xl border border-line bg-muted"
             />
           ))}
         </div>
@@ -255,10 +255,10 @@ export function RoleModelsSettings() {
             return (
               <section
                 key={role.role}
-                className="grid grid-cols-1 items-center gap-3 rounded-2xl border border-border bg-surface px-4 py-3.5 transition-colors hover:border-accent md:grid-cols-[minmax(0,0.9fr)_minmax(280px,1.25fr)] md:gap-5"
+                className="grid grid-cols-1 items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3.5 transition-colors hover:border-line-strong md:grid-cols-[minmax(0,0.9fr)_minmax(280px,1.25fr)] md:gap-5"
               >
                 <div className="flex min-w-0 items-start gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-muted text-accent">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-raised text-ink-secondary">
                     {presentation.icon}
                   </div>
                   <div className="min-w-0 pt-0.5">
@@ -277,7 +277,7 @@ export function RoleModelsSettings() {
 
                 <div className="min-w-0">
                   <div className="mb-1.5 flex items-center justify-between gap-2">
-                    <Text size="2xs" color="secondary" className="uppercase tracking-wide">
+                    <Text size="2xs" color="secondary" className="">
                       Modèle assigné
                     </Text>
                     {role.is_override && (

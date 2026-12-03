@@ -91,9 +91,10 @@ export function ChatComposerBar({
       // has to be resolved first.
       isDisabled={isDisabled}
       elevation="low"
+      className="border border-line-strong bg-surface shadow-composer"
       input={<ChatComposerInput triggers={composerTriggers} />}
       style={
-        { "--_chat-composer-padding": "24px" } as CSSProperties
+        { "--_chat-composer-padding": "16px", "--_chat-composer-radius": "16px" } as CSSProperties
       }
       drawer={
         pendingAttachments.length > 0 ||
@@ -105,14 +106,14 @@ export function ChatComposerBar({
             }
             label="pièce(s) jointe(s)"
           >
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2.5 pt-1">
               {pendingAttachments.map((a, i) =>
                 isPdfDataUrl(a.dataUrl) ? (
                   <div
                     key={`${a.name}-${i}`}
-                    className="relative flex h-16 w-32 items-center gap-1.5 rounded-md border border-border px-2"
+                    className="relative flex h-16 w-32 items-center gap-1.5 rounded-[10px] border border-line bg-surface px-2.5"
                   >
-                    <FileIcon className="h-4 w-4 shrink-0 text-secondary" />
+                    <FileIcon className="h-4 w-4 shrink-0 text-ink-secondary" />
                     <Text
                       size="2xs"
                       className="min-w-0 truncate"
@@ -138,7 +139,7 @@ export function ChatComposerBar({
                     <img
                       src={a.dataUrl}
                       alt={a.name}
-                      className="h-16 w-16 rounded-md border border-border object-cover"
+                      className="h-16 w-16 rounded-[10px] border border-line object-cover"
                     />
                     <IconButton
                       label="Retirer"
@@ -156,9 +157,9 @@ export function ChatComposerBar({
               {pendingTextAttachments.map((a, i) => (
                 <div
                   key={`${a.name}-${i}`}
-                  className="relative flex h-16 w-32 items-center gap-1.5 rounded-md border border-border px-2"
+                  className="relative flex h-16 w-32 items-center gap-1.5 rounded-[10px] border border-line bg-surface px-2.5"
                 >
-                  <FileIcon className="h-4 w-4 shrink-0 text-secondary" />
+                  <FileIcon className="h-4 w-4 shrink-0 text-ink-secondary" />
                   <Text size="2xs" className="min-w-0 truncate">
                     {a.name}
                   </Text>
@@ -222,7 +223,7 @@ export function ChatComposerBar({
             key={imageMode ? `image-${imageModel}` : `chat-${effectiveModel}`}
             aria-label={imageMode ? "Modèle image pour cette génération" : "Modèle chat pour ce message"}
             value={imageMode ? (oneShotImageModel ?? "") : (oneShotChatModel ?? "")}
-            className="max-w-56 rounded-lg border border-border bg-surface px-2 py-1.5 font-mono text-xs text-primary outline-none focus:border-brand"
+            className="h-[30px] max-w-56 rounded-lg border border-transparent bg-transparent px-2 font-mono text-xs text-ink-secondary outline-none hover:bg-raised focus:border-brand"
             onClick={(event) => {
               event.stopPropagation();
             }}

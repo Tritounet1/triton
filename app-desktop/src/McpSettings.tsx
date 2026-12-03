@@ -175,26 +175,26 @@ export function McpSettings() {
     <div>
       <div className="mb-4 flex items-start justify-between gap-4 pr-8">
         <div>
-          <Text size="lg" weight="semibold" className="mb-1 block">
+          <Text size="lg" weight="semibold" className="text-[20px] tracking-[-0.01em] mb-1 block">
             Serveurs MCP
           </Text>
-          <Text size="sm" color="secondary" className="block max-w-xl">
+          <Text size="sm" color="secondary" className="block max-w-[560px]">
             Connecte des services externes pour donner au modèle de nouveaux outils, sans les
             intégrer directement au harness.
           </Text>
         </div>
         {!loading && servers.length > 0 && (
           <Badge
-            variant="blue"
+            variant="neutral"
             label={`${servers.length} serveur${servers.length > 1 ? "s" : ""}`}
             className="shrink-0"
           />
         )}
       </div>
 
-      <div className="mb-4 flex flex-col gap-3 rounded-xl bg-accent-muted px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mb-4 flex flex-col gap-3 rounded-xl bg-raised px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-3">
-          <div className="mt-0.5 shrink-0 text-accent">
+          <div className="mt-0.5 shrink-0 text-ink-secondary">
             <PlugIcon className="h-4 w-4" />
           </div>
           <Text size="2xs" color="secondary">
@@ -215,9 +215,9 @@ export function McpSettings() {
       </div>
 
       {showForm && (
-        <section className="mb-4 overflow-hidden rounded-2xl border border-accent bg-surface">
-          <div className="flex items-center gap-3 border-b border-border bg-accent-muted px-4 py-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-accent">
+        <section className="mb-4 overflow-hidden rounded-xl border border-ink bg-surface">
+          <div className="flex items-center gap-3 border-b border-line bg-ground px-4 py-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface text-ink-secondary">
               {editingName ? <PencilIcon className="h-5 w-5" /> : <PlusIcon className="h-5 w-5" />}
             </div>
             <div>
@@ -297,7 +297,7 @@ export function McpSettings() {
           {[0, 1, 2].map((item) => (
             <div
               key={item}
-              className="h-36 animate-pulse rounded-2xl border border-border bg-muted"
+              className="h-36 animate-pulse rounded-xl border border-line bg-muted"
             />
           ))}
         </div>
@@ -313,11 +313,11 @@ export function McpSettings() {
           {servers.map((s) => (
             <section
               key={s.name}
-              className="rounded-2xl border border-border bg-surface px-4 py-3.5 transition-colors hover:border-accent"
+              className="rounded-xl border border-line bg-surface px-4 py-3.5 transition-colors hover:border-line-strong"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 flex-1 items-start gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-muted text-accent">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-raised text-ink-secondary">
                     <PlugIcon className="h-5 w-5" />
                   </div>
                   <div className="min-w-0 pt-0.5">
@@ -379,7 +379,7 @@ export function McpSettings() {
               <div className="mt-3 rounded-xl bg-muted px-3 py-2.5">
                 <div className="mb-1 flex items-center gap-2 text-secondary">
                   <TerminalIcon className="h-3.5 w-3.5" />
-                  <Text size="2xs" color="secondary" className="uppercase tracking-wide">
+                  <Text size="2xs" color="secondary" className="">
                     Commande
                   </Text>
                 </div>
@@ -395,7 +395,7 @@ export function McpSettings() {
               )}
               {s.connected && s.tools.length > 0 && (
                 <div className="mt-3">
-                  <Text size="2xs" color="secondary" className="mb-1 block uppercase tracking-wide">
+                  <Text size="2xs" color="secondary" className="mb-1 block">
                     Outils disponibles
                   </Text>
                   <Text size="2xs" color="secondary" className="block truncate font-mono">

@@ -5,10 +5,10 @@ export function TavilySettings() {
   return (
     <div>
       <div className="mb-4 pr-8">
-        <Text size="lg" weight="semibold" className="mb-1 block">
+        <Text size="lg" weight="semibold" className="text-[20px] tracking-[-0.01em] mb-1 block">
           Tavily
         </Text>
-        <Text size="sm" color="secondary" className="block max-w-xl">
+        <Text size="sm" color="secondary" className="block max-w-[560px]">
           Configure la clé utilisée en priorité par l'outil de recherche web.
         </Text>
       </div>

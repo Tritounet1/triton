@@ -131,31 +131,35 @@ export default function FormaViewerPanel({ sessionId, sceneId, onClose }: FormaV
   }
 
   return (
-    <div className="flex h-full w-[46rem] shrink-0 flex-col border-l border-border" data-testid="forma-viewer">
-      <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <CubeIcon className="h-4 w-4 shrink-0" />
-          <Text weight="semibold" className="block truncate">
-            {selected?.title ?? selectedId}
-          </Text>
-          {selected && (
-            <Text size="2xs" color="secondary" className="shrink-0">
-              {selected.part_count} pièces · {selected.triangles.toLocaleString("fr-FR")} triangles
+    <div className="flex h-full w-[46rem] shrink-0 flex-col border-l border-line bg-ground" data-testid="forma-viewer">
+      <div className="flex min-h-[52px] items-center justify-between gap-2.5 border-b border-line py-2 pl-4 pr-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <CubeIcon className="h-4 w-4 shrink-0 text-ink-secondary" />
+          <div className="flex min-w-0 flex-col leading-tight">
+            <Text weight="semibold" className="block truncate">
+              {selected?.title ?? selectedId}
             </Text>
-          )}
+            {selected && (
+              <Text size="2xs" color="secondary" className="block truncate">
+                {selected.part_count} pièces · {selected.triangles.toLocaleString("fr-FR")} triangles
+              </Text>
+            )}
+          </div>
         </div>
         <IconButton label="Fermer" icon={<XIcon />} variant="ghost" size="sm" onClick={onClose} />
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-border px-3 py-2">
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-3 py-2">
         <Button
           label="Recadrer"
           size="sm"
-          variant="ghost"
+          variant="secondary"
           onClick={() => {
             viewerRef.current?.fit();
           }}
         />
+        <span aria-hidden="true" className="mx-1 h-[18px] w-px bg-line-strong" />
+        <div role="group" aria-label="Affichage" className="flex items-center gap-0.5 rounded-[9px] bg-raised p-0.5">
         <ToggleButton
           label="Filaire"
           size="sm"
@@ -188,11 +192,12 @@ export default function FormaViewerPanel({ sessionId, sceneId, onClose }: FormaV
             toggle("night");
           }}
         />
+        </div>
         <div className="ml-auto flex items-center gap-1">
           <a
             href={formaSceneFileUrl(sessionId, selectedId, "glb")}
             download={`${selectedId}.glb`}
-            className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-secondary hover:bg-surface-hover hover:text-primary"
+            className="flex h-[30px] items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-ink-secondary hover:bg-overlay-hover hover:text-primary"
           >
             <DownloadIcon className="h-3.5 w-3.5" />
             GLB
@@ -200,7 +205,7 @@ export default function FormaViewerPanel({ sessionId, sceneId, onClose }: FormaV
           <a
             href={formaSceneFileUrl(sessionId, selectedId, "stl")}
             download={`${selectedId}.stl`}
-            className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-secondary hover:bg-surface-hover hover:text-primary"
+            className="flex h-[30px] items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-ink-secondary hover:bg-overlay-hover hover:text-primary"
           >
             <DownloadIcon className="h-3.5 w-3.5" />
             STL
@@ -208,7 +213,7 @@ export default function FormaViewerPanel({ sessionId, sceneId, onClose }: FormaV
         </div>
       </div>
 
-      <div className="relative min-h-0 flex-1">
+      <div className="relative m-3 min-h-0 flex-1 overflow-hidden rounded-xl border border-line bg-raised">
         <div ref={containerRef} className="absolute inset-0" />
         {loading && (
           <div className="absolute inset-0 flex items-center justify-center bg-black/20">
@@ -223,14 +228,14 @@ export default function FormaViewerPanel({ sessionId, sceneId, onClose }: FormaV
           </div>
         )}
         {dims && (
-          <div className="pointer-events-none absolute bottom-2 left-2 rounded-md bg-black/50 px-2 py-1 font-mono text-[11px] text-white">
+          <div className="pointer-events-none absolute bottom-2.5 left-2.5 rounded-md bg-black/70 px-[7px] py-[3px] font-mono text-[11px] text-white">
             {formatDimensions(dims)}
           </div>
         )}
       </div>
 
-      <div className="max-h-44 shrink-0 overflow-y-auto border-t border-border px-2 py-2">
-        <Text size="2xs" color="secondary" className="mb-1 block px-2 uppercase tracking-wide">
+      <div className="flex max-h-52 shrink-0 flex-col gap-1.5 px-3 pb-3">
+        <Text size="2xs" weight="medium" color="secondary" className="block px-1">
           Versions de la scène
         </Text>
         {scenesError && (
@@ -238,7 +243,7 @@ export default function FormaViewerPanel({ sessionId, sceneId, onClose }: FormaV
             {scenesError}
           </Text>
         )}
-        <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+        <ul className="m-0 flex min-h-0 list-none flex-col gap-0.5 overflow-y-auto rounded-xl border border-line bg-surface p-1">
           {scenes.map((scene) => (
             <li key={scene.id}>
               <button
@@ -247,14 +252,14 @@ export default function FormaViewerPanel({ sessionId, sceneId, onClose }: FormaV
                 onClick={() => {
                   setSelectedId(scene.id);
                 }}
-                className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1 text-left text-xs hover:bg-surface-hover ${
-                  scene.id === selectedId ? "bg-accent-muted text-primary" : "text-secondary"
+                className={`flex min-h-9 w-full items-center justify-between gap-2 rounded-lg px-2.5 text-left text-[13px] hover:bg-overlay-hover ${
+                  scene.id === selectedId ? "bg-accent-muted font-medium text-primary" : "text-ink-secondary"
                 }`}
               >
                 <span className="truncate">
                   #{scene.index} · {scene.title}
                 </span>
-                <span className="shrink-0 tabular-nums">
+                <span className="shrink-0 text-xs font-normal text-ink-secondary tabular-nums">
                   {scene.part_count} pièces · {formatTime(scene.created_at)}
                 </span>
               </button>

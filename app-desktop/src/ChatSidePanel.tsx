@@ -51,7 +51,7 @@ export function ChatSidePanel({
     return (
       <Suspense
         fallback={
-          <div className="flex h-full w-[46rem] shrink-0 items-center justify-center border-l border-border">
+          <div className="flex h-full w-[46rem] shrink-0 items-center justify-center border-l border-line bg-ground">
             <Spinner size="md" />
           </div>
         }

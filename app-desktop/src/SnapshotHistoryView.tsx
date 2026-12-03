@@ -247,8 +247,8 @@ export function SnapshotHistoryView({ sessionId, onBack, onRestored }: SnapshotH
   const files: SnapshotChangedFile[] = displayedDiff ? changedFiles(displayedDiff) : [];
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center gap-3 border-b border-border px-4 py-3">
+    <div className="flex h-full flex-col gap-4 px-6 pb-6 pt-5">
+      <div className="flex flex-wrap items-center gap-3">
         <IconButton
           label="Retour"
           icon={<ArrowLeftIcon />}
@@ -256,8 +256,8 @@ export function SnapshotHistoryView({ sessionId, onBack, onRestored }: SnapshotH
           size="sm"
           onClick={onBack}
         />
-        <ClockIcon className="h-5 w-5 shrink-0 text-secondary" />
-        <Text size="lg" weight="semibold">
+        <ClockIcon className="h-5 w-5 shrink-0 text-ink-secondary" />
+        <Text size="lg" weight="semibold" className="text-xl tracking-tight">
           Historique des sauvegardes
         </Text>
         <Text size="sm" color="secondary" className="hidden sm:block">
@@ -266,15 +266,15 @@ export function SnapshotHistoryView({ sessionId, onBack, onRestored }: SnapshotH
       </div>
 
       {loadError && (
-        <div className="border-b border-error/30 bg-error-muted px-4 py-2">
+        <div className="rounded-[10px] bg-error-muted px-3 py-2.5">
           <Text size="sm" className="text-error">
             {loadError}
           </Text>
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1">
-        <div className="flex w-64 shrink-0 flex-col overflow-y-auto border-r border-border">
+      <div className="flex min-h-0 flex-1 overflow-hidden rounded-xl border border-line">
+        <div className="flex w-60 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-line bg-ground p-2.5">
           {orderedPoints.length === 0 && (
             <div className="p-4">
               <EmptyState
@@ -298,8 +298,8 @@ export function SnapshotHistoryView({ sessionId, onBack, onRestored }: SnapshotH
                 setLoadingContent(false);
                 setLoadError(null);
               }}
-              className={`flex flex-col items-start gap-0.5 border-b border-border px-3 py-2.5 text-left ${
-                p.turn_index === selectedTurn ? "bg-accent-muted" : "hover:bg-muted"
+              className={`flex flex-col items-start gap-1 rounded-lg px-2.5 py-2 text-left ${
+                p.turn_index === selectedTurn ? "bg-surface shadow-[0_0_0_1px_var(--triton-line-strong)]" : "hover:bg-overlay-hover"
               }`}
             >
               <Text size="sm" weight="medium" className="line-clamp-2">
@@ -316,9 +316,9 @@ export function SnapshotHistoryView({ sessionId, onBack, onRestored }: SnapshotH
           ))}
         </div>
 
-        <div className="flex w-64 shrink-0 flex-col overflow-y-auto border-r border-border">
-          <div className="border-b border-border px-3 py-2">
-            <Text size="2xs" color="secondary">
+        <div className="flex w-64 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-line p-2.5">
+          <div className="px-2 pb-1.5 pt-0.5">
+            <Text size="2xs" weight="medium" color="secondary">
               {files.length} fichier{files.length > 1 ? "s" : ""} modifié
               {files.length > 1 ? "s" : ""}
             </Text>
@@ -333,8 +333,8 @@ export function SnapshotHistoryView({ sessionId, onBack, onRestored }: SnapshotH
                 setLoadingContent(true);
                 setLoadError(null);
               }}
-              className={`flex items-center gap-2 border-b border-border px-3 py-2 text-left ${
-                f.path === selectedPath ? "bg-accent-muted" : "hover:bg-muted"
+              className={`flex min-h-8 items-center gap-2 rounded-lg px-2.5 py-1.5 text-left ${
+                f.path === selectedPath ? "bg-accent-muted" : "hover:bg-overlay-hover"
               }`}
             >
               <Badge variant={changeBadgeVariant(f.type)} label={changeBadgeLetter(f.type)} />
@@ -382,7 +382,7 @@ export function SnapshotHistoryView({ sessionId, onBack, onRestored }: SnapshotH
         </div>
       </div>
 
-      <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
+      <div className="flex items-center justify-end gap-2">
         <Button
           label="Recharger cet état"
           variant="primary"
@@ -405,7 +405,7 @@ export function SnapshotHistoryView({ sessionId, onBack, onRestored }: SnapshotH
         onAction={restore}
       />
       {restoreError && (
-        <div className="border-t border-error/30 bg-error-muted px-4 py-2">
+        <div className="rounded-[10px] bg-error-muted px-3 py-2.5">
           <Text size="sm" className="text-error">
             {restoreError}
           </Text>
