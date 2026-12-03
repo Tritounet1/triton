@@ -1,3 +1,4 @@
+import { Avatar } from "@astryxdesign/core/Avatar";
 import { Badge } from "@astryxdesign/core/Badge";
 import {
   ChatComposer,
@@ -6,7 +7,7 @@ import {
 } from "@astryxdesign/core/Chat";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Text } from "@astryxdesign/core/Text";
-import { useRef, type CSSProperties } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import { type PendingAttachment } from "./chatCommands";
 import { isPdfDataUrl } from "./chatMessages";
 import {
@@ -16,7 +17,9 @@ import {
 } from "./composerAttachments";
 import { composerTriggers } from "./composerTriggers";
 import { type ChatModelInfo, type ImageModelInfo } from "./hooks/useModelSettings";
-import { FileIcon, ImageIcon, PlusIcon, XIcon } from "./icons";
+import { ChevronRightIcon, FileIcon, ImageIcon, PlusIcon, XIcon } from "./icons";
+import { modelAvatar } from "./modelFamilies";
+import { ModelPickerDialog } from "./ModelPickerDialog";
 
 interface ChatComposerBarProps {
   input: string;
@@ -34,10 +37,10 @@ interface ChatComposerBarProps {
   onFilesSelected: (files: FileList | null) => void;
   supportsImages: boolean;
   supportsFiles: boolean;
-  effectiveModel: string | null;
+  defaultChatModel: string | null;
   modelsCatalog: ChatModelInfo[];
-  oneShotChatModel: string | null;
-  onOneShotChatModelChange: (model: string | null) => void;
+  conversationChatModel: string | null;
+  onConversationChatModelChange: (model: string | null) => void;
   imageModel: string | null;
   imageModelsCatalog: ImageModelInfo[];
   oneShotImageModel: string | null;
@@ -60,10 +63,10 @@ export function ChatComposerBar({
   onFilesSelected,
   supportsImages,
   supportsFiles,
-  effectiveModel,
+  defaultChatModel,
   modelsCatalog,
-  oneShotChatModel,
-  onOneShotChatModelChange,
+  conversationChatModel,
+  onConversationChatModelChange,
   imageModel,
   imageModelsCatalog,
   oneShotImageModel,
@@ -72,6 +75,15 @@ export function ChatComposerBar({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const attachAccept = attachmentAccept(supportsImages, supportsFiles);
   const attachLabel = attachmentLabel(supportsImages, supportsFiles);
+  const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const pickerValue = imageMode ? oneShotImageModel : conversationChatModel;
+  const pickerDefault = imageMode ? imageModel : defaultChatModel;
+  const pickerCatalog: { id: string; name: string }[] = imageMode ? imageModelsCatalog : modelsCatalog;
+  const pickerCurrent = pickerValue ?? pickerDefault;
+  const pickerLabel = pickerCurrent
+    ? (pickerCatalog.find((model) => model.id === pickerCurrent)?.name ?? pickerCurrent)
+    : "—";
+  const pickerAvatar = modelAvatar(pickerCurrent);
 
   return (
     <ChatComposer
@@ -219,36 +231,41 @@ export function ChatComposerBar({
       }
       sendActions={
         <>
-          <select
-            key={imageMode ? `image-${imageModel}` : `chat-${effectiveModel}`}
-            aria-label={imageMode ? "Modèle image pour cette génération" : "Modèle chat pour ce message"}
-            value={imageMode ? (oneShotImageModel ?? "") : (oneShotChatModel ?? "")}
-            className="h-[30px] max-w-56 rounded-lg border border-transparent bg-transparent px-2 font-mono text-xs text-ink-secondary outline-none hover:bg-raised focus:border-brand"
+          <button
+            type="button"
+            aria-label={imageMode ? "Modèle image pour cette génération" : "Modèle chat pour cette conversation"}
+            title={pickerValue ?? pickerDefault ?? undefined}
+            className="flex h-[30px] max-w-56 items-center gap-1.5 rounded-lg border border-transparent px-2 font-mono text-xs text-ink-secondary outline-none hover:bg-raised focus-visible:border-brand"
             onClick={(event) => {
               event.stopPropagation();
-            }}
-            onChange={(event) => {
-              if (imageMode) onOneShotImageModelChange(event.target.value || null);
-              else onOneShotChatModelChange(event.target.value || null);
+              setIsPickerOpen(true);
             }}
           >
-            {imageMode ? (
-              <>
-                <option value="">Par défaut : {imageModel ?? "—"}</option>
-                {imageModelsCatalog.map((model) => (
-                  <option key={model.id} value={model.id}>{model.name}</option>
-                ))}
-              </>
-            ) : (
-              <>
-                <option value="">Conversation : {effectiveModel ?? "—"}</option>
-                {modelsCatalog.map((model) => (
-                  <option key={model.id} value={model.id}>{model.name}</option>
-                ))}
-              </>
-            )}
-          </select>
-          {(imageMode || oneShotChatModel) && (
+            <Avatar name={pickerAvatar.name} src={pickerAvatar.logo} size={16} tooltip={false} />
+            <span className="truncate">{pickerLabel}</span>
+            <ChevronRightIcon className="h-3 w-3 shrink-0 rotate-90" />
+          </button>
+          <ModelPickerDialog
+            isOpen={isPickerOpen}
+            onClose={() => {
+              setIsPickerOpen(false);
+            }}
+            title={imageMode ? "Modèle image" : "Modèle de la conversation"}
+            subtitle={
+              imageMode
+                ? "S’applique à la prochaine génération d’image uniquement."
+                : "Reste actif pour toute cette conversation, jusqu’à ce que tu en choisisses un autre."
+            }
+            defaultLabel={imageMode ? `Par défaut : ${imageModel ?? "—"}` : `Par défaut : ${defaultChatModel ?? "—"}`}
+            defaultModel={pickerDefault}
+            models={imageMode ? imageModelsCatalog : modelsCatalog}
+            selected={pickerValue}
+            onSelect={(model) => {
+              if (imageMode) onOneShotImageModelChange(model);
+              else onConversationChatModelChange(model);
+            }}
+          />
+          {(imageMode || conversationChatModel) && (
             <Badge
               variant={imageMode ? "warning" : "neutral"}
               label={
@@ -256,7 +273,7 @@ export function ChatComposerBar({
                   ? oneShotImageModel
                     ? "Modèle temporaire"
                     : "Image"
-                  : "Modèle temporaire"
+                  : "Modèle de la conversation"
               }
             />
           )}

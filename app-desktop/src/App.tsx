@@ -54,6 +54,16 @@ import { SnapshotHistoryView } from "./SnapshotHistoryView";
 import { TaskView } from "./TaskView";
 import { ToolConfirmationPrompt } from "./ToolConfirmationPrompt";
 
+async function saveConversationModel(sessionId: string, model: string | null): Promise<void> {
+  await fetch(`${API_BASE}/sessions/${sessionId}/model`, {
+    method: model ? "PUT" : "DELETE",
+    headers: model ? { "Content-Type": "application/json" } : undefined,
+    body: model ? JSON.stringify({ model }) : undefined,
+  }).catch((error: unknown) => {
+    console.error("Impossible d’enregistrer le modèle de la conversation", error);
+  });
+}
+
 function App() {
   const capabilities = useDeploymentCapabilities();
   // on macOS/Tauri the window uses an overlay titlebar. Keeps the native
@@ -64,7 +74,8 @@ function App() {
     "__TAURI_INTERNALS__" in window &&
     navigator.userAgent.includes("Mac");
   const [input, setInput] = useState("");
-  const [oneShotChatModel, setOneShotChatModel] = useState<string | null>(null);
+  const [pendingChatModel, setPendingChatModelState] = useState<string | null>(null);
+  const pendingChatModelRef = useRef<string | null>(null);
   const [comparisonPrompt, setComparisonPrompt] = useState<string | null>(null);
   const [oneShotImageModel, setOneShotImageModel] = useState<string | null>(null);
   const [imageMode, setImageMode] = useState(false);
@@ -123,7 +134,13 @@ function App() {
   } = models;
   const chat = useChatStream({
     sessionId,
-    onSessionCreated: sessionsApi.markSessionCreated,
+    onSessionCreated: (id) => {
+      sessionsApi.markSessionCreated(id);
+      const pending = pendingChatModelRef.current;
+      if (!pending) return;
+      setPendingChatModel(null);
+      setSessionModelOverride(pending);
+    },
     setSessions: sessionsApi.setSessions,
     loadSessions,
     setFileRefreshTick,
@@ -179,7 +196,22 @@ function App() {
     inputRef.current = input;
   });
 
+  function setPendingChatModel(model: string | null) {
+    pendingChatModelRef.current = model;
+    setPendingChatModelState(model);
+  }
+
+  function changeConversationChatModel(model: string | null) {
+    if (!sessionId) {
+      setPendingChatModel(model);
+      return;
+    }
+    setSessionModelOverride(model);
+    void saveConversationModel(sessionId, model);
+  }
+
   function resetConversation(id: string | null, projectId: string | null) {
+    setPendingChatModel(null);
     setActiveProjectId(projectId);
     tasks.setBackgroundTasks([]);
     setOpenFile(null);
@@ -401,9 +433,8 @@ function App() {
       }
     }
 
-    const requestModel = isEdit ? null : oneShotChatModel;
+    const requestModel = isEdit || sessionId ? null : pendingChatModel;
     const inFlightModel = requestModel ?? effectiveModel;
-    if (!isEdit) setOneShotChatModel(null);
     const attachmentsToSend = isEdit
       ? (attachmentsOverride ?? [])
       : pendingAttachments;
@@ -628,10 +659,10 @@ function App() {
                       onFilesSelected={attachments.handleFilesSelected}
                       supportsImages={supportsImages}
                       supportsFiles={supportsFiles}
-                      effectiveModel={effectiveModel}
+                      defaultChatModel={apiModel}
                       modelsCatalog={modelsCatalog}
-                      oneShotChatModel={oneShotChatModel}
-                      onOneShotChatModelChange={setOneShotChatModel}
+                      conversationChatModel={sessionId ? sessionModelOverride : pendingChatModel}
+                      onConversationChatModelChange={changeConversationChatModel}
                       imageModel={imageModel}
                       imageModelsCatalog={models.imageModelsCatalog}
                       oneShotImageModel={oneShotImageModel}
@@ -731,16 +762,7 @@ function App() {
           setComparisonPrompt(null);
         }}
         onChoose={(model) => {
-          if (sessionId) {
-            void fetch(`${API_BASE}/sessions/${sessionId}/model`, {
-              method: "PUT",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ model }),
-            });
-            setSessionModelOverride(model);
-          } else {
-            setOneShotChatModel(model);
-          }
+          changeConversationChatModel(model);
           setInput(comparisonPrompt ?? "");
           setComparisonPrompt(null);
         }}

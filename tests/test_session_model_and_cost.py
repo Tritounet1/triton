@@ -83,6 +83,23 @@ def test_model_endpoint_put_then_get(client):
     assert r.json() == {"model": "anthropic/claude-5"}
 
 
+def test_model_endpoint_delete_returns_to_default(client):
+    session_id = _new_session()
+    client.put(f"/sessions/{session_id}/model", json={"model": "anthropic/claude-5"})
+
+    r = client.delete(f"/sessions/{session_id}/model")
+    assert r.status_code == 200
+    assert r.json() == {"model": None}
+    assert client.get(f"/sessions/{session_id}/model").json() == {"model": None}
+
+    assert client.delete(f"/sessions/{session_id}/model").status_code == 200
+
+
+def test_model_endpoint_delete_404_for_unknown_session(client):
+    r = client.delete("/sessions/does-not-exist/model")
+    assert r.status_code == 404
+
+
 def test_model_endpoint_put_404_for_unknown_session(client):
     r = client.put("/sessions/does-not-exist/model", json={"model": "x"})
     assert r.status_code == 404
