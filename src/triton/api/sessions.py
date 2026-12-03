@@ -20,6 +20,7 @@ from triton.remote_workspaces import (
 from triton.storage import logs as log_store
 from triton.storage import sessions as session_store
 from triton.storage.sessions import (
+    clear_session_model,
     delete_session,
     is_pinned,
     is_yolo_enabled,
@@ -126,6 +127,15 @@ def set_session_model(session_id: str, body: ModelRequest) -> dict[str, str]:
         raise HTTPException(404, "session not found")
     save_session_model(session_id, body.model)
     return {"model": body.model}
+
+
+@router.delete("/sessions/{session_id}/model", tags=["Sessions"])
+def delete_session_model(session_id: str) -> dict[str, None]:
+    path = _session_file_path(session_id)
+    if not path.exists():
+        raise HTTPException(404, "session not found")
+    clear_session_model(session_id)
+    return {"model": None}
 
 
 class SessionCost(BaseModel):

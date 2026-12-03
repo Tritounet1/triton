@@ -109,17 +109,34 @@ def test_image_generation_rejects_a_pdf_reference(client, monkeypatch):
     assert response.json()["detail"] == "image generation references must be images"
 
 
-def test_chat_model_override_is_forwarded_without_persisting_a_session_override(
-    client, monkeypatch
-):
-    captured: dict[str, object] = {}
-
+def _fake_chat_stream(captured: dict[str, object]):
     def fake_run_chat_stream(session_path, messages, first_message=None, model_override=None):
         captured["model"] = model_override
+        captured["session_id"] = session_path.stem
         yield "event: session\ndata: {}\n\n"
 
-    monkeypatch.setattr(chat_api, "run_chat_stream", fake_run_chat_stream)
+    return fake_run_chat_stream
+
+
+def test_chat_model_on_a_new_conversation_becomes_its_model(client, monkeypatch):
+    captured: dict[str, object] = {}
+    monkeypatch.setattr(chat_api, "run_chat_stream", _fake_chat_stream(captured))
     response = client.post("/chat", json={"message": "bonjour", "model": "openai/gpt-5"})
 
     assert response.status_code == 200
     assert captured["model"] == "openai/gpt-5"
+    assert sessions.load_session_model(str(captured["session_id"])) == "openai/gpt-5"
+
+
+def test_chat_model_on_an_existing_conversation_is_not_persisted(client, monkeypatch):
+    path = sessions.new_session_path()
+    sessions.save_session(path, [])
+    captured: dict[str, object] = {}
+    monkeypatch.setattr(chat_api, "run_chat_stream", _fake_chat_stream(captured))
+    response = client.post(
+        "/chat", json={"session_id": path.stem, "message": "bonjour", "model": "openai/gpt-5"}
+    )
+
+    assert response.status_code == 200
+    assert captured["model"] == "openai/gpt-5"
+    assert sessions.load_session_model(path.stem) is None

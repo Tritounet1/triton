@@ -208,6 +208,10 @@ def save_session_model(session_id: str, model: str) -> None:
     model_path(session_id).write_text(model.strip())
 
 
+def clear_session_model(session_id: str) -> None:
+    model_path(session_id).unlink(missing_ok=True)
+
+
 def memory_path(session_id: str) -> Path:
     return SESSIONS_DIR / f"{validate_session_id(session_id)}.memory.md"
 

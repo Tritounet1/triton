@@ -39,6 +39,7 @@ from triton.storage.sessions import (
     load_session_model,
     load_session_project,
     save_session,
+    save_session_model,
     save_title,
 )
 from triton.storage.settings import load_monthly_budget
@@ -315,6 +316,8 @@ def chat(body: ChatRequest) -> StreamingResponse:
     # signature, and no model argument is needed in the normal path.
     if body.model:
         stream_kwargs["model_override"] = body.model
+        if is_new:
+            save_session_model(session_path.stem, body.model)
     return StreamingResponse(
         run_chat_stream(session_path, messages, **stream_kwargs),  # type: ignore[arg-type]
         media_type="text/event-stream",
