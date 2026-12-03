@@ -3,6 +3,7 @@ import json
 import os
 import re
 import resource
+import secrets
 import shutil
 import signal
 import subprocess
@@ -87,7 +88,7 @@ app = FastAPI(title="Triton Workspace Runner", docs_url=None, redoc_url=None, li
 
 
 def _require_token(token: str | None) -> None:
-    if not WORKSPACE_TOKEN or token != WORKSPACE_TOKEN:
+    if not WORKSPACE_TOKEN or token is None or not secrets.compare_digest(token, WORKSPACE_TOKEN):
         raise HTTPException(401, "workspace authentication failed")
 
 
