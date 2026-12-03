@@ -25,9 +25,11 @@ import {
   type ChatMsg,
 } from "./chatMessages";
 import { formatArgs } from "./format";
+import { latestFormaScene } from "./formaApi";
 import {
   CheckIcon,
   CopyIcon,
+  CubeIcon,
   FileIcon,
   PencilIcon,
   RefreshIcon,
@@ -306,46 +308,64 @@ export function ChatThread({
                 if (richCard) {
                   return <RichCard key={bi} card={richCard} />;
                 }
+                const blockScene =
+                  block.kind === "tools" && onOpenFormaScene
+                    ? latestFormaScene(block.items)
+                    : null;
                 return block.kind === "tools" ? (
-                  <ChatToolCalls
-                    key={bi}
-                    className="animate-fade-in rounded-xl border border-line bg-surface px-3 py-1"
-                    defaultIsExpanded
-                    calls={block.items.map((t) => {
-                      const isSubtask =
-                        t.subtaskToolCalls !== undefined;
-                      const status =
-                        t.status ?? toolCallStatus(t.result);
-                      const callCount =
-                        t.subtaskToolCalls?.length ?? 0;
-                      return {
-                        name: t.tool,
-                        status,
-                        node:
-                          isSubtask &&
-                          typeof t.args.model === "string"
-                            ? t.args.model
-                            : t.tool === "web_search"
-                              ? webSearchSource(t.result)
+                  <div key={bi} className="flex flex-col gap-2">
+                    <ChatToolCalls
+                      className="animate-fade-in rounded-xl border border-line bg-surface px-3 py-1"
+                      defaultIsExpanded
+                      calls={block.items.map((t) => {
+                        const isSubtask =
+                          t.subtaskToolCalls !== undefined;
+                        const status =
+                          t.status ?? toolCallStatus(t.result);
+                        const callCount =
+                          t.subtaskToolCalls?.length ?? 0;
+                        return {
+                          name: t.tool,
+                          status,
+                          node:
+                            isSubtask &&
+                            typeof t.args.model === "string"
+                              ? t.args.model
+                              : t.tool === "web_search"
+                                ? webSearchSource(t.result)
+                                : undefined,
+                          target: isSubtask
+                            ? t.subtaskDescription
+                            : t.tool === "edit_file"
+                              ? editFileTarget(t.args)
+                              : formatArgs(t.args),
+                          stats:
+                            isSubtask &&
+                            status === "running" &&
+                            callCount > 0
+                              ? `${callCount} outil${callCount > 1 ? "s" : ""}`
                               : undefined,
-                        target: isSubtask
-                          ? t.subtaskDescription
-                          : t.tool === "edit_file"
-                            ? editFileTarget(t.args)
-                            : formatArgs(t.args),
-                        stats:
-                          isSubtask &&
-                          status === "running" &&
-                          callCount > 0
-                            ? `${callCount} outil${callCount > 1 ? "s" : ""}`
-                            : undefined,
-                        ...(isSubtask ? {} : toolDiffStats(t)),
-                        resultDetail: isSubtask
-                          ? multiAgentSubtaskDetail(t)
-                          : toolResultDetail(t, { onOpenFormaScene }),
-                      };
-                    })}
-                  />
+                          ...(isSubtask ? {} : toolDiffStats(t)),
+                          resultDetail: isSubtask
+                            ? multiAgentSubtaskDetail(t)
+                            : toolResultDetail(t, { onOpenFormaScene }),
+                        };
+                      })}
+                    />
+                    {blockScene && onOpenFormaScene && (
+                      <div>
+                        <Button
+                          label={`Voir la scène 3D · ${blockScene.title}`}
+                          icon={<CubeIcon />}
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            onOpenFormaScene(blockScene.sceneId);
+                          }}
+                        />
+                      </div>
+                    )}
+                  </div>
                 ) : block.msg.text ? (
                   <ChatMessageBubble
                     key={bi}

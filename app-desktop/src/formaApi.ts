@@ -104,6 +104,18 @@ export function parseShowSceneResult(result: string): FormaSceneRef | null {
   return null;
 }
 
+export function latestFormaScene(
+  items: Iterable<{ kind: string; tool?: string; result?: string }>,
+): FormaSceneRef | null {
+  let latest: FormaSceneRef | null = null;
+  for (const item of items) {
+    if (item.kind !== "tool" || !item.tool || !isFormaShowSceneTool(item.tool)) continue;
+    const scene = parseShowSceneResult(item.result ?? "");
+    if (scene) latest = scene;
+  }
+  return latest;
+}
+
 export function formaSceneFileUrl(sessionId: string, sceneId: string, kind: FormaFileKind): string {
   return `${API_BASE}/forma/sessions/${encodeURIComponent(sessionId)}/scenes/${sceneId}.${kind}`;
 }

@@ -4,7 +4,7 @@ import { ChatLayout, ChatLayoutScrollButton } from "@astryxdesign/core/Chat";
 import { Text } from "@astryxdesign/core/Text";
 import { Theme } from "@astryxdesign/core/theme";
 import { neutralTheme } from "@astryxdesign/theme-neutral/built";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
 import { API_BASE, isWebDeployment } from "./api";
 import { AppSidebar } from "./AppSidebar";
@@ -34,7 +34,7 @@ import { useProjects } from "./hooks/useProjects";
 import { useScrollToBottom } from "./hooks/useScrollToBottom";
 import { SESSION_STORAGE_KEY, useSessions } from "./hooks/useSessions";
 import { useDeploymentCapabilities } from "./useDeploymentCapabilities";
-import { isFormaShowSceneTool, parseShowSceneResult } from "./formaApi";
+import { isFormaShowSceneTool, latestFormaScene, parseShowSceneResult } from "./formaApi";
 import { useFormaStatus } from "./useFormaStatus";
 import { HomeHero } from "./HomeHero";
 import { FileIcon } from "./icons";
@@ -144,6 +144,7 @@ function App() {
     abortControllersRef,
     pendingSubagentIdsRef,
   } = chat;
+  const latestScene = useMemo(() => latestFormaScene(messages), [messages]);
   const tasks = useBackgroundTasks(capabilities.background_tasks, sessionId);
   const scroll = useScrollToBottom(sessionId, messages.length);
 
@@ -571,6 +572,17 @@ function App() {
                   yoloEnabled={models.yoloEnabled}
                   isPanelOpen={layout.isSidePanelOpen}
                   onTogglePanel={layout.toggleSidePanel}
+                  onOpenFormaScene={
+                    formaEnabled && sessionId && latestScene
+                      ? () => {
+                          setFormaScene({ sessionId, sceneId: latestScene.sceneId });
+                          layout.openSidePanel();
+                        }
+                      : undefined
+                  }
+                  isFormaSceneOpen={
+                    layout.isSidePanelOpen && formaEnabled && formaScene?.sessionId === sessionId
+                  }
                 />
                 <ChatLayout
                   ref={scroll.chatScrollRef}
