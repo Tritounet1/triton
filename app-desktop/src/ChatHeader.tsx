@@ -1,5 +1,5 @@
 import { IconButton } from "@astryxdesign/core/IconButton";
-import { PanelRightIcon } from "./icons";
+import { CubeIcon, PanelRightIcon } from "./icons";
 import { ProjectTile } from "./ProjectTile";
 
 export type AgentStatus = "idle" | "running" | "awaiting";
@@ -12,6 +12,8 @@ interface ChatHeaderProps {
   yoloEnabled: boolean;
   isPanelOpen: boolean;
   onTogglePanel: () => void;
+  onOpenFormaScene?: () => void;
+  isFormaSceneOpen?: boolean;
 }
 
 const STATUS_LABEL: Record<Exclude<AgentStatus, "idle">, string> = {
@@ -27,6 +29,8 @@ export function ChatHeader({
   yoloEnabled,
   isPanelOpen,
   onTogglePanel,
+  onOpenFormaScene,
+  isFormaSceneOpen = false,
 }: ChatHeaderProps) {
   return (
     <header className="flex min-h-[52px] shrink-0 flex-wrap items-center gap-2.5 border-b border-line bg-surface px-5 py-2">
@@ -69,6 +73,15 @@ export function ChatHeader({
           <span className="hidden max-w-56 truncate rounded-[7px] border border-line px-2 py-[3px] font-mono text-xs text-ink-secondary sm:inline">
             {model}
           </span>
+        )}
+        {onOpenFormaScene && (
+          <IconButton
+            label="Voir la scène 3D"
+            icon={<CubeIcon />}
+            variant={isFormaSceneOpen ? "secondary" : "ghost"}
+            size="sm"
+            onClick={onOpenFormaScene}
+          />
         )}
         <IconButton
           label={isPanelOpen ? "Masquer le panneau" : "Afficher le panneau"}

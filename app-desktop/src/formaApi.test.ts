@@ -3,6 +3,7 @@ import {
   fetchFormaStatus,
   formaSceneFileUrl,
   isFormaShowSceneTool,
+  latestFormaScene,
   parseShowSceneResult,
   shouldShowUpdateBadge,
   versionActions,
@@ -89,6 +90,27 @@ describe("parseShowSceneResult", () => {
     expect(formaSceneFileUrl("2026-12-03_101500", "scene-003", "stl")).toMatch(
       /\/forma\/sessions\/2026-12-03_101500\/scenes\/scene-003\.stl$/,
     );
+  });
+});
+
+describe("latestFormaScene", () => {
+  const tool = (name: string, result: string) => ({ kind: "tool", tool: name, result });
+
+  it("returns the last show_scene result of a conversation", () => {
+    const older = showSceneText.split("scene-003").join("scene-001");
+    const scene = latestFormaScene([
+      { kind: "user" },
+      tool("mcp__forma__show_scene", older),
+      tool("mcp__forma__forma_eval", "OK"),
+      tool("mcp__forma__show_scene", showSceneText),
+      tool("mcp__forma__show_scene", "ERR: no visible part to show"),
+    ]);
+    expect(scene?.sceneId).toBe("scene-003");
+    expect(scene?.title).toBe("Marché de Noël");
+  });
+
+  it("returns null when no scene was shown", () => {
+    expect(latestFormaScene([tool("mcp__forma__forma_eval", "OK"), { kind: "assistant" }])).toBeNull();
   });
 });
 
