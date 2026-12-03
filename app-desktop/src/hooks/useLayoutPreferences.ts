@@ -20,6 +20,10 @@ export function useLayoutPreferences() {
     setIsSidePanelOpen(next);
     localStorage.setItem("triton_side_panel_open", next ? "1" : "0");
   };
+  const openSidePanel = () => {
+    setIsSidePanelOpen(true);
+    localStorage.setItem("triton_side_panel_open", "1");
+  };
   const toggleSidebar = () => {
     const next = !sidebarCollapsed;
     setSidebarCollapsed(next);
@@ -42,6 +46,7 @@ export function useLayoutPreferences() {
     toggleSidebar,
     isSidePanelOpen,
     toggleSidePanel,
+    openSidePanel,
     themeMode,
     toggleTheme,
   };
