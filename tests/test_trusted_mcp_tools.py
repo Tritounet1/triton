@@ -269,3 +269,23 @@ def test_compression_summaries_never_contain_preview_pixels():
 
     assert IMAGE not in redacted
     assert "tool_preview" not in redacted
+
+
+def test_session_history_hides_tool_previews_from_the_client():
+    from fastapi.testclient import TestClient
+
+    import server
+
+    path = sessions.session_path("preview-session")
+    sessions.save_session(
+        path,
+        [
+            {"role": "user", "content": "go"},
+            chat_loop.tool_preview_message("mcp__forma__show_scene", [IMAGE]),
+        ],
+    )
+
+    with TestClient(server.app) as client:
+        history = client.get("/sessions/preview-session").json()
+
+    assert history == [{"role": "user", "content": "go"}]
