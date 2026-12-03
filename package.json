@@ -1,7 +1,7 @@
 {
   "name": "triton",
   "version": "1.0.0",
-  "description": "",
+  "description": "A Python AI-agent harness for understanding how tools like Claude Code and Claude Desktop work.",
   "main": "main.py",
   "scripts": {
     "start": "concurrently \"uv run server.py\" \"cd app-desktop/ && pnpm tauri dev\"",

@@ -12,7 +12,7 @@ main.py            server.py                app-desktop/
 ```
 
 - **`main.py`** - interactive CLI (`prompt_toolkit` + `rich`). Runs the agentic loop directly, no network involved. No project concept - a conversation is just a history file under `sessions/`.
-- **`server.py`** - FastAPI/SSE API (~1200 lines). This is the real application core: everything the desktop app does goes through here. `POST /chat` streams its response (Server-Sent Events), everything else is plain JSON. Interactive docs at `/docs` (see [HTTP API](09-api-reference.md)).
+- **`server.py`** - FastAPI/SSE API, the largest module in the repository. This is the real application core: everything the desktop app does goes through here. `POST /chat` streams its response (Server-Sent Events), everything else is plain JSON. Interactive docs at `/docs` (see [HTTP API](09-api-reference.md)).
 - **`app-desktop/`** - Tauri app (a light native shell + webview) with a React UI. Talks exclusively to `server.py` over HTTP (`http://127.0.0.1:8000`), never directly to the model.
 
 Both clients (CLI and desktop) share all business logic through `src/triton/`, avoiding duplication of the agentic loop, sandboxing, or cost calculation.
