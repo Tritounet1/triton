@@ -197,8 +197,9 @@ function App() {
         .then((raw: RawSessionMessage[] | null) => {
           if (raw) setMessages(historyToMessages(raw));
         })
-        .catch(() => {
+        .catch((error: unknown) => {
           // session not found server-side: keep local history as-is
+          console.error("Impossible de charger la conversation", error);
         });
     },
     [setMessages],

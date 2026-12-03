@@ -132,6 +132,29 @@ describe("historyToMessages", () => {
     });
   });
 
+  it("keeps the conversation when a tool call has malformed arguments", () => {
+    const raw: RawSessionMessage[] = [
+      { role: "user", content: "fais un sapin" },
+      {
+        role: "assistant",
+        content: null,
+        tool_calls: [
+          { id: "call_1", function: { name: "mcp__forma__forma_eval", arguments: '{"code":"box(' } },
+        ],
+      },
+      { role: "tool", content: "error: invalid arguments", tool_call_id: "call_1" },
+      { role: "assistant", content: "Voilà le sapin." },
+    ];
+    const out = historyToMessages(raw);
+    expect(out).toHaveLength(3);
+    expect(out[1]).toMatchObject({
+      kind: "tool",
+      args: { arguments: '{"code":"box(' },
+      result: "error: invalid arguments",
+    });
+    expect(out[2]).toMatchObject({ kind: "assistant", text: "Voilà le sapin." });
+  });
+
   it("emits both tool calls and trailing assistant text from the same message", () => {
     const raw: RawSessionMessage[] = [
       {
