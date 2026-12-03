@@ -43,4 +43,42 @@ describe("SettingsModal", () => {
     expect(screen.getByText("Serveurs MCP")).toBeInTheDocument();
     expect(screen.getByText("Tâches récurrentes")).toBeInTheDocument();
   });
+
+  it("shows the Forma section only when Forma is enabled in the web deployment", () => {
+    const { rerender } = render(
+      <SettingsModal
+        isOpen
+        isWebDeployment
+        onClose={vi.fn()}
+        onModelChanged={vi.fn()}
+        onImageModelChanged={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText("Forma")).toBeNull();
+
+    rerender(
+      <SettingsModal
+        isOpen
+        isWebDeployment
+        formaEnabled
+        onClose={vi.fn()}
+        onModelChanged={vi.fn()}
+        onImageModelChanged={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Forma")).toBeInTheDocument();
+  });
+
+  it("never shows the Forma section in the desktop profile", () => {
+    render(
+      <SettingsModal
+        isOpen
+        formaEnabled
+        onClose={vi.fn()}
+        onModelChanged={vi.fn()}
+        onImageModelChanged={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText("Forma")).toBeNull();
+  });
 });

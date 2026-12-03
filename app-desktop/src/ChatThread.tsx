@@ -56,6 +56,7 @@ interface ChatThreadProps {
   ) => void;
   onPreviewImage: (src: string) => void;
   confirmation: ReactNode;
+  onOpenFormaScene?: (sceneId: string) => void;
 }
 
 export function ChatThread({
@@ -74,6 +75,7 @@ export function ChatThread({
   onRegenerate,
   onPreviewImage,
   confirmation,
+  onOpenFormaScene,
 }: ChatThreadProps) {
   return (
     <ChatMessageList isStreaming={sending}>
@@ -339,7 +341,7 @@ export function ChatThread({
                         ...(isSubtask ? {} : toolDiffStats(t)),
                         resultDetail: isSubtask
                           ? multiAgentSubtaskDetail(t)
-                          : toolResultDetail(t),
+                          : toolResultDetail(t, { onOpenFormaScene }),
                       };
                     })}
                   />

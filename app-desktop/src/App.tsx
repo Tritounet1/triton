@@ -17,7 +17,7 @@ import {
   type ChatMsg,
   type RawSessionMessage,
 } from "./chatMessages";
-import { ChatSidePanel } from "./ChatSidePanel";
+import { ChatSidePanel, type OpenFormaScene } from "./ChatSidePanel";
 import { ChatThread } from "./ChatThread";
 import {
   attachmentsFromUserMessage,
@@ -34,6 +34,8 @@ import { useProjects } from "./hooks/useProjects";
 import { useScrollToBottom } from "./hooks/useScrollToBottom";
 import { SESSION_STORAGE_KEY, useSessions } from "./hooks/useSessions";
 import { useDeploymentCapabilities } from "./useDeploymentCapabilities";
+import { isFormaShowSceneTool, parseShowSceneResult } from "./formaApi";
+import { useFormaStatus } from "./useFormaStatus";
 import { HomeHero } from "./HomeHero";
 import { FileIcon } from "./icons";
 import { ImagePreviewDialog } from "./ImagePreviewDialog";
@@ -93,6 +95,8 @@ function App() {
   >("chat");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
+  const [formaScene, setFormaScene] = useState<OpenFormaScene | null>(null);
+  const formaEnabled = useFormaStatus();
   const layout = useLayoutPreferences();
 
   const sessionsApi = useSessions({
@@ -123,6 +127,13 @@ function App() {
     setSessions: sessionsApi.setSessions,
     loadSessions,
     setFileRefreshTick,
+    onToolCall: (tool, result, toolSessionId) => {
+      if (!formaEnabled || !toolSessionId || !isFormaShowSceneTool(tool)) return;
+      const scene = parseShowSceneResult(result);
+      if (!scene) return;
+      setFormaScene({ sessionId: toolSessionId, sceneId: scene.sceneId });
+      layout.openSidePanel();
+    },
   });
   const {
     messages,
@@ -171,6 +182,7 @@ function App() {
     setActiveProjectId(projectId);
     tasks.setBackgroundTasks([]);
     setOpenFile(null);
+    setFormaScene(null);
     setSessionModelOverride(null);
     setYoloEnabled(false);
     chat.resetForSession(id);
@@ -636,6 +648,14 @@ function App() {
                         void regenerateResponse(turnIndex, msg);
                       }}
                       onPreviewImage={setPreviewImage}
+                      onOpenFormaScene={
+                        formaEnabled && sessionId
+                          ? (sceneId) => {
+                              setFormaScene({ sessionId, sceneId });
+                              layout.openSidePanel();
+                            }
+                          : undefined
+                      }
                       confirmation={
                         pendingConfirmation && (
                           <ToolConfirmationPrompt
@@ -671,6 +691,10 @@ function App() {
                     onOpenTask={openTask}
                     onStopTask={tasks.stopTask}
                     onDeleteTask={tasks.deleteTask}
+                    formaScene={formaEnabled && formaScene?.sessionId === sessionId ? formaScene : null}
+                    onCloseFormaScene={() => {
+                      setFormaScene(null);
+                    }}
                   />
                 )}
               </div>
@@ -753,6 +777,7 @@ function App() {
         }}
         isWebDeployment={isWebDeployment}
         remoteWorkspacesEnabled={capabilities.remote_workspaces}
+        formaEnabled={formaEnabled}
         onModelChanged={refreshApiModel}
         onImageModelChanged={refreshImageModel}
       />

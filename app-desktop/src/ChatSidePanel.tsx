@@ -1,9 +1,18 @@
+import { Spinner } from "@astryxdesign/core/Spinner";
+import { lazy, Suspense } from "react";
 import { BackgroundTasksPanel } from "./BackgroundTasksPanel";
 import { type BackgroundTask } from "./BackgroundTasksSection";
 import { type OpenFile } from "./fileViewer";
 import { FileViewerPanel } from "./FileViewerPanel";
 import { type Project } from "./hooks/useProjects";
 import { ProjectFilePanel } from "./ProjectFilePanel";
+
+const FormaViewerPanel = lazy(() => import("./FormaViewerPanel"));
+
+export interface OpenFormaScene {
+  sessionId: string;
+  sceneId: string;
+}
 
 interface ChatSidePanelProps {
   showProjects: boolean;
@@ -18,6 +27,8 @@ interface ChatSidePanelProps {
   onOpenTask: (id: string) => void;
   onStopTask: (id: string) => void;
   onDeleteTask: (id: string) => void;
+  formaScene?: OpenFormaScene | null;
+  onCloseFormaScene?: () => void;
 }
 
 export function ChatSidePanel({
@@ -33,7 +44,29 @@ export function ChatSidePanel({
   onOpenTask,
   onStopTask,
   onDeleteTask,
+  formaScene = null,
+  onCloseFormaScene,
 }: ChatSidePanelProps) {
+  if (formaScene) {
+    return (
+      <Suspense
+        fallback={
+          <div className="flex h-full w-[46rem] shrink-0 items-center justify-center border-l border-border">
+            <Spinner size="md" />
+          </div>
+        }
+      >
+        <FormaViewerPanel
+          key={formaScene.sessionId}
+          sessionId={formaScene.sessionId}
+          sceneId={formaScene.sceneId}
+          onClose={() => {
+            onCloseFormaScene?.();
+          }}
+        />
+      </Suspense>
+    );
+  }
   if (showProjects && activeProject && openFile) {
     return (
       <FileViewerPanel

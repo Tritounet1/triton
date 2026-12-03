@@ -35,6 +35,7 @@ describe("runChatConversationStream", () => {
     const onStreamEvent = vi.fn();
     const onStreamFinished = vi.fn();
     const refreshSessions = vi.fn();
+    const onToolCall = vi.fn();
 
     await runChatConversationStream({
       request,
@@ -64,6 +65,7 @@ describe("runChatConversationStream", () => {
       onStreamFinished,
       refreshSessions,
       notifyCompletion: vi.fn(),
+      onToolCall,
       startStream: () =>
         Promise.resolve(new Response(
           [
@@ -88,6 +90,7 @@ describe("runChatConversationStream", () => {
     ]);
     expect(refreshTick).toBe(1);
     expect(pendingSubagents).toEqual(new Set(["abc123"]));
+    expect(onToolCall).toHaveBeenCalledWith("dispatch_subagent", "Lancé (id=abc123)", "session-1");
     expect(moveSendingKey).toHaveBeenCalledWith("", "session-1");
     expect(markSending).toHaveBeenNthCalledWith(1, "", true);
     expect(markSending).toHaveBeenLastCalledWith("session-1", false);
