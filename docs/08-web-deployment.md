@@ -66,6 +66,8 @@ Docker Compose démarre un service isolé, sans port exposé, sans clé opérate
 
 Le profil web limite par défaut chaque client à 120 requêtes par minute et refuse les requêtes de plus de 12 Mio. Ajustez `TRITON_WEB_RATE_LIMIT_REQUESTS`, `TRITON_WEB_RATE_LIMIT_WINDOW_SECONDS` et `TRITON_WEB_MAX_REQUEST_BYTES` dans Dokploy si nécessaire. Les requêtes web sont écrites au format JSON dans les logs Docker, avec la méthode, la route, le statut et la durée, sans contenu de conversation.
 
+La connexion web (`POST /auth/login`) refuse aussi les essais répétés : après 5 échecs dans une fenêtre de 15 minutes, une même adresse IP reçoit `429 Too Many Requests` avec un en-tête `Retry-After` jusqu’à la fin de la fenêtre, et une connexion réussie remet son compteur à zéro. Ajustez `TRITON_WEB_LOGIN_MAX_ATTEMPTS` (5 par défaut) et `TRITON_WEB_LOGIN_WINDOW_SECONDS` (900 par défaut) si nécessaire. Le compteur est gardé en mémoire, par processus, et repart de zéro au redémarrage. L’adresse utilisée est celle du pair TCP vue par uvicorn : derrière un reverse proxy comme celui de Dokploy, tous les clients partagent l’adresse du proxy, sauf si uvicorn est autorisé à lire `X-Forwarded-For` pour ce proxy (variable `FORWARDED_ALLOW_IPS`).
+
 ```sh
 docker compose logs -f triton
 docker compose exec triton python -m triton.logs_summary

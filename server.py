@@ -60,6 +60,7 @@ from triton.llm.chat_loop import (
 )
 from triton.llm.model_roles import ROLE_MODELS
 from triton.llm.pricing import estimate_cost
+from triton.login_rate_limit import load_login_rate_limiter
 from triton.paths import ROOT_DIR
 from triton.remote_workspaces import (
     RemoteWorkspaceConfig,
@@ -206,6 +207,7 @@ LOCAL_API_TOKEN_HEADER = "X-Triton-Local-Token"
 DEPLOYMENT_PROFILE = load_deployment_profile()
 WEB_AUTH_CONFIG = load_web_auth_config()
 WEB_RUNTIME_CONFIG = load_web_runtime_config()
+WEB_LOGIN_RATE_LIMITER = load_login_rate_limiter()
 REMOTE_WORKSPACE_CONFIG = load_remote_workspace_config()
 WEB_AUTH_PUBLIC_PATHS = {"/", "/auth/login", "/auth/session", "/health"}
 WEB_FRONTEND_DIR = Path(__file__).resolve().parent / "app-desktop" / "dist"
@@ -1301,11 +1303,20 @@ def web_login(body: WebLoginRequest, request: Request) -> dict[str, bool]:
     config = WEB_AUTH_CONFIG
     if DEPLOYMENT_PROFILE is not DeploymentProfile.WEB or config is None:
         raise HTTPException(404, "web authentication is unavailable")
+    limiter = WEB_LOGIN_RATE_LIMITER
+    client_key = request.client.host if request.client else "unknown"
+    retry_after = limiter.retry_after(client_key)
+    if retry_after is not None:
+        raise HTTPException(
+            429, "too many failed login attempts", headers={"Retry-After": str(retry_after)}
+        )
     if not (
         secrets.compare_digest(body.username, config.username)
         and secrets.compare_digest(body.password, config.password)
     ):
+        limiter.record_failure(client_key)
         raise HTTPException(401, "invalid credentials")
+    limiter.reset(client_key)
     request.session.clear()
     request.session["web_authenticated"] = True
     return {"ok": True}

@@ -1,0 +1,104 @@
+import pytest
+from fastapi.testclient import TestClient
+
+import server
+from triton.deployment import DeploymentProfile, WebAuthConfig
+from triton.login_rate_limit import LoginRateLimiter, load_login_rate_limiter
+
+
+class FakeClock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+@pytest.fixture
+def clock() -> FakeClock:
+    return FakeClock()
+
+
+@pytest.fixture
+def web_client(monkeypatch, clock):
+    limiter = LoginRateLimiter(max_attempts=3, window_seconds=60, clock=clock)
+    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(
+        server,
+        "WEB_AUTH_CONFIG",
+        WebAuthConfig(username="admin", password="password", session_secret="test-secret"),
+    )
+    monkeypatch.setattr(server, "WEB_LOGIN_RATE_LIMITER", limiter)
+    with TestClient(server.app) as client:
+        yield client
+
+
+def _login(client: TestClient, password: str):
+    return client.post("/auth/login", json={"username": "admin", "password": password})
+
+
+def test_login_returns_429_after_too_many_failures(web_client, clock):
+    statuses = [_login(web_client, "wrong").status_code for _ in range(3)]
+    clock.now += 20
+    blocked = _login(web_client, "password")
+
+    assert statuses == [401, 401, 401]
+    assert blocked.status_code == 429
+    assert blocked.headers["Retry-After"] == "40"
+
+
+def test_successful_login_resets_failures(web_client):
+    first = [_login(web_client, "wrong").status_code for _ in range(2)]
+    success = _login(web_client, "password")
+    after = [_login(web_client, "wrong").status_code for _ in range(3)]
+
+    assert first == [401, 401]
+    assert success.status_code == 200
+    assert after == [401, 401, 401]
+    assert _login(web_client, "password").status_code == 429
+
+
+def test_login_is_allowed_again_after_the_window_expires(web_client, clock):
+    for _ in range(3):
+        _login(web_client, "wrong")
+    assert _login(web_client, "password").status_code == 429
+
+    clock.now += 60
+
+    assert _login(web_client, "password").status_code == 200
+
+
+def test_limiter_tracks_clients_separately(clock):
+    limiter = LoginRateLimiter(max_attempts=2, window_seconds=60, clock=clock)
+    limiter.record_failure("1.1.1.1")
+    limiter.record_failure("1.1.1.1")
+
+    assert limiter.retry_after("1.1.1.1") == 60
+    assert limiter.retry_after("2.2.2.2") is None
+
+
+def test_limiter_failures_from_an_expired_window_start_a_new_one(clock):
+    limiter = LoginRateLimiter(max_attempts=2, window_seconds=60, clock=clock)
+    limiter.record_failure("1.1.1.1")
+    clock.now += 61
+    limiter.record_failure("1.1.1.1")
+
+    assert limiter.retry_after("1.1.1.1") is None
+
+
+def test_limiter_reads_limits_from_the_environment(monkeypatch):
+    monkeypatch.setenv("TRITON_WEB_LOGIN_MAX_ATTEMPTS", "7")
+    monkeypatch.setenv("TRITON_WEB_LOGIN_WINDOW_SECONDS", "120")
+
+    limiter = load_login_rate_limiter()
+
+    assert (limiter.max_attempts, limiter.window_seconds) == (7, 120)
+
+
+def test_limiter_defaults(monkeypatch):
+    monkeypatch.delenv("TRITON_WEB_LOGIN_MAX_ATTEMPTS", raising=False)
+    monkeypatch.delenv("TRITON_WEB_LOGIN_WINDOW_SECONDS", raising=False)
+
+    limiter = load_login_rate_limiter()
+
+    assert (limiter.max_attempts, limiter.window_seconds) == (5, 900)
