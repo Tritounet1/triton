@@ -126,6 +126,18 @@ export function formatSessionLabel(id: string): string {
   return `${d}/${mo}/${y} ${h}:${mi}`;
 }
 
+function parseToolArguments(raw: string | undefined): Record<string, unknown> {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : { value: parsed };
+  } catch {
+    return { arguments: raw };
+  }
+}
+
 export function historyToMessages(raw: RawSessionMessage[]): ChatMsg[] {
   const out: ChatMsg[] = [];
   const now = Date.now();
@@ -142,10 +154,7 @@ export function historyToMessages(raw: RawSessionMessage[]): ChatMsg[] {
       });
     } else if (m.role === "assistant") {
       for (const toolCall of m.tool_calls ?? []) {
-        const args = JSON.parse(toolCall.function.arguments || "{}") as Record<
-          string,
-          unknown
-        >;
+        const args = parseToolArguments(toolCall.function.arguments);
         const toolResult = raw.find(
           (x) => x.role === "tool" && x.tool_call_id === toolCall.id,
         );
