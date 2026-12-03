@@ -43,6 +43,10 @@
     --radius-element: 0.5rem;
     --radius-inner: 0.375rem;
     --radius-container: 0.75rem;
+    --radius-page: 0.875rem;
+
+    --font-size-2xs: 0.75rem;
+    --font-size-xs: 0.75rem;
 
     --color-background-surface: var(--triton-surface);
     --color-background-body: var(--triton-ground);
