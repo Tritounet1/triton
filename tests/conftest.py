@@ -18,6 +18,9 @@ isolation fixture, written for exactly this concern, only patched
 server.py's copy of LOGS_FILE and missed storage/logs.py's own - see the
 comment below for why both need it)."""
 
+import os
+import subprocess
+
 import pytest
 
 import server
@@ -61,3 +64,26 @@ def _isolate_keychain(monkeypatch):
     monkeypatch.setattr(settings, "set_secret", set_secret)
     monkeypatch.setattr(mcp_client, "get_secret", get_secret)
     monkeypatch.setattr(mcp_client, "set_secret", set_secret)
+
+
+_GIT_HOOK_ENV_VARS = {
+    *subprocess.run(
+        ["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=False
+    ).stdout.split(),
+    "GIT_DIR",
+    "GIT_INDEX_FILE",
+    "GIT_WORK_TREE",
+    "GIT_PREFIX",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_EDITOR",
+    "GIT_AUTHOR_DATE",
+    "GIT_REFLOG_ACTION",
+}
+
+
+@pytest.fixture(autouse=True)
+def _isolate_from_git_hook_environment(monkeypatch):
+    for name in list(os.environ):
+        if name in _GIT_HOOK_ENV_VARS or name.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")):
+            monkeypatch.delenv(name, raising=False)
