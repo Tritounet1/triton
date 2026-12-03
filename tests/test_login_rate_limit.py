@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 import server
+from triton.api import state
 from triton.deployment import DeploymentProfile, WebAuthConfig
 from triton.login_rate_limit import LoginRateLimiter, load_login_rate_limiter
 
@@ -25,13 +26,13 @@ def clock() -> FakeClock:
 @pytest.fixture
 def web_client(monkeypatch, clock):
     limiter = LoginRateLimiter(max_attempts=3, window_seconds=60, clock=clock)
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
     monkeypatch.setattr(
-        server,
+        state,
         "WEB_AUTH_CONFIG",
         WebAuthConfig(username="admin", password="password", session_secret="test-secret"),
     )
-    monkeypatch.setattr(server, "WEB_LOGIN_RATE_LIMITER", limiter)
+    monkeypatch.setattr(state, "WEB_LOGIN_RATE_LIMITER", limiter)
     with TestClient(server.app) as client:
         yield client
 

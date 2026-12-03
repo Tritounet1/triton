@@ -22,7 +22,7 @@ def events_for_month(month_key: str | None = None) -> list[dict[str, object]]:
     """Every logged event for one calendar month ('YYYY-MM', current month
     by default), regardless of `type` - the full, unfiltered scan
     current_month_cost() already did internally, now reusable directly by
-    a caller that needs more than just the summed total (see server.py's
+    a caller that needs more than just the summed total (see api/logs.py's
     GET /logs/cost_summary)."""
     if not LOGS_FILE.exists():
         return []
@@ -43,7 +43,7 @@ def current_month_cost() -> float:
     planning/synthesis call, a subagent call, whatever's logged with a
     cost_usd field counts, so a new cost-generating code path is covered
     automatically as long as it logs that field too. Backs the monthly
-    budget check in server.py (see storage/settings.py's
+    budget check in api/chat.py (see storage/settings.py's
     load_monthly_budget/save_monthly_budget for the budget value itself)."""
     total = 0.0
     for event in events_for_month():

@@ -1,7 +1,7 @@
 """Recurring prompts (PLAN.md's "Tâches récurrentes (façon cron)" entry):
 each task resends its own prompt text into its own dedicated session on a
 schedule (hourly/daily/weekly), checked only while the backend happens to
-be running - see server.py's poll loop, started from lifespan. No OS-level
+be running - see api/scheduler.py's poll loop, started from lifespan. No OS-level
 cron, no guarantee of firing at the exact moment, and deliberately no
 catch-up: due_tasks() only cares whether next_run has passed "by now",
 never how many intervals it's been overdue by, and mark_fired() always
@@ -31,7 +31,7 @@ class ScheduledTask:
     time_of_day: str
     project_id: str
     # dedicated session this task's prompt is sent into every time it
-    # fires (created once, alongside the task itself - see server.py's
+    # fires (created once, alongside the task itself - see api/scheduled_tasks.py's
     # POST /scheduled_tasks) so its history accumulates across runs like
     # an ordinary conversation, instead of starting from scratch each time.
     session_id: str
@@ -139,7 +139,7 @@ def due_tasks(now: datetime) -> list[ScheduledTask]:
 
 def mark_fired(task_id: str, fired_at: datetime) -> ScheduledTask | None:
     """Advances next_run BEFORE the task's prompt actually runs (see
-    server.py's poll loop) - not after - so a task whose run raises/hangs
+    api/scheduler.py's poll loop) - not after - so a task whose run raises/hangs
     still moves on to its next occurrence instead of being retried every
     poll interval indefinitely."""
     tasks = load_tasks()

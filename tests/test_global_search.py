@@ -1,7 +1,10 @@
 import os
 from datetime import UTC, datetime, timedelta
 
-import server
+from triton import background_tasks
+from triton.api import projects as projects_api
+from triton.api import search as search_api
+from triton.api import state
 from triton.deployment import DeploymentProfile
 from triton.storage.projects import Project
 
@@ -22,24 +25,26 @@ def test_global_search_finds_content_and_sorts_recent_items(tmp_path, monkeypatc
     os.utime(project_memory, (now.timestamp(), now.timestamp()))
 
     project = Project(id="project-1", name="Project", folder_path=str(project_dir))
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.DESKTOP)
-    monkeypatch.setattr(server, "load_projects", lambda: [project])
-    monkeypatch.setattr(server, "list_session_ids", lambda: ["session-1"])
-    monkeypatch.setattr(server, "load_session_project", lambda _: "project-1")
-    monkeypatch.setattr(server, "load_title", lambda _: "Needle conversation")
-    monkeypatch.setattr(server, "storage_session_path", lambda _: session_file)
-    monkeypatch.setattr(server, "session_memory_path", lambda _: tmp_path / "session-memory.md")
-    monkeypatch.setattr(server, "project_memory_path", lambda _: project_memory)
-    monkeypatch.setattr(server, "GLOBAL_MEMORY_FILE", global_memory)
-    monkeypatch.setattr(server, "_session_search_text", lambda _: "needle in conversation content")
-    monkeypatch.setattr(server.background_tasks, "list_tasks", lambda: [])
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.DESKTOP)
+    monkeypatch.setattr(projects_api, "load_projects", lambda: [project])
+    monkeypatch.setattr(search_api, "list_session_ids", lambda: ["session-1"])
+    monkeypatch.setattr(search_api, "load_session_project", lambda _: "project-1")
+    monkeypatch.setattr(search_api, "load_title", lambda _: "Needle conversation")
+    monkeypatch.setattr(search_api, "storage_session_path", lambda _: session_file)
+    monkeypatch.setattr(search_api, "session_memory_path", lambda _: tmp_path / "session-memory.md")
+    monkeypatch.setattr(search_api, "project_memory_path", lambda _: project_memory)
+    monkeypatch.setattr(search_api, "GLOBAL_MEMORY_FILE", global_memory)
+    monkeypatch.setattr(
+        search_api, "_session_search_text", lambda _: "needle in conversation content"
+    )
+    monkeypatch.setattr(background_tasks, "list_tasks", lambda: [])
 
-    matches = server.global_search(q="needle")
+    matches = search_api.global_search(q="needle")
 
     assert {match["kind"] for match in matches} == {"conversation", "file", "memory"}
     assert all("needle" in f"{match['title']} {match['excerpt']}".lower() for match in matches)
 
-    recent = server.global_search()
+    recent = search_api.global_search()
 
     assert recent[0]["title"] == "Mémoire : Project"
     assert all(

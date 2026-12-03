@@ -1,4 +1,4 @@
-"""server.py's run_chat_stream: a tool call's own fn() bug is already
+"""llm/agent_loop.py's run_agent_loop: a tool call's own fn() bug is already
 guarded (invoke_tool, _shared.py), but the plumbing around it (the
 sandbox check, the snapshot safety net, the confirmation wait...) wasn't
 - an exception there used to propagate straight out of the generator,
@@ -17,7 +17,8 @@ from openai.types.chat import (
 )
 from openai.types.chat.chat_completion_message_function_tool_call import Function
 
-import server
+from triton.api import chat as chat_api
+from triton.llm import agent_loop
 from triton.llm.api import ChatResult
 from triton.storage import sessions, settings
 
@@ -26,7 +27,6 @@ from triton.storage import sessions, settings
 def _isolated_storage(tmp_path, monkeypatch):
     sessions_dir = tmp_path / "sessions"
     monkeypatch.setattr(sessions, "SESSIONS_DIR", sessions_dir)
-    monkeypatch.setattr(server, "SESSIONS_DIR", sessions_dir)
     monkeypatch.setattr(settings, "SETTINGS_FILE", tmp_path / "settings.json")
 
 
@@ -68,12 +68,12 @@ def _session_path(tmp_path):
 
 
 def test_an_unexpected_error_around_a_tool_call_does_not_kill_the_stream(tmp_path, monkeypatch):
-    monkeypatch.setattr(server, "is_api_key_configured", lambda: True)
+    monkeypatch.setattr(chat_api, "is_api_key_configured", lambda: True)
 
     def boom(*_args, **_kwargs):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(server, "enforce_project_sandbox", boom)
+    monkeypatch.setattr(agent_loop, "enforce_project_sandbox", boom)
 
     call_count = 0
 
@@ -82,10 +82,10 @@ def test_an_unexpected_error_around_a_tool_call_does_not_kill_the_stream(tmp_pat
         call_count += 1
         yield _tool_call_result("todo_write", todos=[]) if call_count == 1 else _final_reply()
 
-    monkeypatch.setattr(server, "timed_stream_chat", fake_timed_stream_chat)
+    monkeypatch.setattr(agent_loop, "timed_stream_chat", fake_timed_stream_chat)
 
     session_path = _session_path(tmp_path)
-    events = list(server.run_chat_stream(session_path, [{"role": "user", "content": "hi"}]))
+    events = list(chat_api.run_chat_stream(session_path, [{"role": "user", "content": "hi"}]))
 
     # the stream reached a normal completion - not silently cut off
     assert any("event: done" in e for e in events)

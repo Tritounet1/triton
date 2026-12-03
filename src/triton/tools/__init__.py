@@ -26,7 +26,7 @@ exactly as it did before.
 - snapshot.py   the write-tool safety net (ensure_snapshot/restore_snapshot) -
                  not a tool category itself (registers nothing in
                  TOOLS_REGISTRY), called around write_file/edit_file/
-                 delete_file/move_file from server.py and orchestrator.py
+                 delete_file/move_file from llm/agent_loop.py and orchestrator.py
 """
 
 from openai.types.chat import ChatCompletionToolParam
@@ -110,10 +110,10 @@ TOOLS: list[ChatCompletionToolParam] = [tool.schema for tool in TOOLS_REGISTRY.v
 
 def rebuild_tools_list() -> None:
     """Recomputes TOOLS from TOOLS_REGISTRY, mutating the list in place
-    (never reassigning): main.py and server.py did `from triton.tools
+    (never reassigning): main.py and api/tool_runtime.py did `from triton.tools
     import TOOLS` and therefore hold a reference to this same list object,
     a reassignment wouldn't be seen by those modules. Called by
     mcp_client.py on every MCP server connect/disconnect, so remote tools
-    appear/disappear without any change on the main.py/server.py side."""
+    appear/disappear without any change on the main.py/triton.api side."""
     TOOLS.clear()
     TOOLS.extend(tool.schema for tool in TOOLS_REGISTRY.values())

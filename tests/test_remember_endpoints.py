@@ -21,7 +21,6 @@ from triton.storage import projects, sessions
 def _isolated_storage(tmp_path, monkeypatch):
     sessions_dir = tmp_path / "sessions"
     monkeypatch.setattr(sessions, "SESSIONS_DIR", sessions_dir)
-    monkeypatch.setattr(server, "SESSIONS_DIR", sessions_dir)
     monkeypatch.setattr(projects, "PROJECTS_FILE", tmp_path / "projects.json")
     monkeypatch.setattr(projects, "PROJECT_MEMORY_DIR", tmp_path / "project_memory")
     monkeypatch.setattr(global_memory, "GLOBAL_MEMORY_FILE", tmp_path / "memory_global.md")

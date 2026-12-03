@@ -3,7 +3,7 @@ into a readable transcript for sharing/archiving outside sessions/ (not
 versioned). Exercised directly on message dicts, no session file or
 network call needed."""
 
-from server import export_session_as_markdown
+from triton.api.sessions import export_session_as_markdown
 
 
 def test_plain_text_turn():

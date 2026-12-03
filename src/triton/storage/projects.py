@@ -11,7 +11,7 @@ PROJECTS_FILE = ROOT_DIR / "projects.json"
 # whose memory is private to it alone (see storage/sessions.py's
 # load_session_memory/append_session_memory). Kept even if the project
 # itself is later deleted, same as its conversations already are: deleting
-# a project only unlinks them (see server.py's DELETE /projects/{id}), it
+# a project only unlinks them (see api/projects.py's DELETE /projects/{id}), it
 # doesn't erase them.
 PROJECT_MEMORY_DIR = ROOT_DIR / "project_memory"
 
@@ -105,7 +105,7 @@ def append_project_memory(project_id: str, note: str) -> None:
 
 def set_project_memory(project_id: str, content: str) -> None:
     """Overwrites the whole file - the memory browser's save action (see
-    server.py's PUT /projects/{id}/memory), letting the user edit/delete
+    api/memory.py's PUT /projects/{id}/memory), letting the user edit/delete
     notes by hand instead of only ever appending one at a time."""
     PROJECT_MEMORY_DIR.mkdir(parents=True, exist_ok=True)
     project_memory_path(project_id).write_text(content)
