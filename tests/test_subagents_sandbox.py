@@ -183,7 +183,7 @@ def test_dispatch_subagent_passes_the_sessions_project_through(
     monkeypatch.setattr(
         subagents,
         "dispatch",
-        lambda _task, project=None, workspace=None: seen.append(project),
+        lambda _task, project=None, workspace=None, session_id=None: seen.append(project),
     )
 
     dispatch_subagent("do something", session_id)
@@ -202,7 +202,7 @@ def test_dispatch_subagent_passes_none_when_the_session_has_no_project(
     monkeypatch.setattr(
         subagents,
         "dispatch",
-        lambda _task, project=None, workspace=None: seen.append(project),
+        lambda _task, project=None, workspace=None, session_id=None: seen.append(project),
     )
 
     dispatch_subagent("do something", session_id)

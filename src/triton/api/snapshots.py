@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from triton.api.deps import _remote_workspace_for_session, _session_file_path
+from triton.llm.chat_loop import is_tool_preview
 from triton.remote_workspaces import (
     RemoteWorkspaceError,
     list_remote_snapshots,
@@ -47,7 +48,7 @@ def _user_message_preview(session_id: str, turn_index: int) -> str | None:
     except (OSError, ValueError):
         return None
 
-    user_messages = [m for m in messages if m.get("role") == "user"]
+    user_messages = [m for m in messages if m.get("role") == "user" and not is_tool_preview(m)]
     if turn_index < 1 or turn_index > len(user_messages):
         return None
 

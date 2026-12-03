@@ -20,10 +20,42 @@ router = APIRouter()
 
 class MCPServerCreate(BaseModel):
     name: str
-    command: str
+    command: str = ""
     args: list[str] = []
     env: dict[str, str] = {}
     enabled: bool = True
+    url: str = ""
+    headers: dict[str, str] = {}
+    bearer_token: str = ""
+
+
+def _server_config(body: MCPServerCreate) -> mcp_client.MCPServerConfig:
+    if bool(body.command) == bool(body.url):
+        raise HTTPException(400, "an MCP server needs either a command or a url")
+    if body.url and not body.url.startswith(("http://", "https://")):
+        raise HTTPException(400, "the url must start with http:// or https://")
+    return mcp_client.MCPServerConfig(
+        name=body.name,
+        command=body.command,
+        args=body.args,
+        env=body.env,
+        enabled=body.enabled,
+        url=body.url,
+        headers=body.headers,
+        bearer_token=body.bearer_token,
+    )
+
+
+def _reject_builtin(*names: str) -> None:
+    for name in names:
+        if mcp_client.manager.is_builtin(name):
+            raise HTTPException(403, f"'{name}' is a built-in MCP server and can't be changed")
+
+
+def _with_builtins(statuses: list[mcp_client.ServerStatus]) -> list[mcp_client.ServerStatus]:
+    builtins = mcp_client.manager.builtin_status()
+    names = {entry["name"] for entry in builtins}
+    return [*builtins, *(entry for entry in statuses if entry.get("name") not in names)]
 
 
 class MCPServerToggle(BaseModel):
@@ -38,7 +70,7 @@ def list_mcp_servers() -> list[mcp_client.ServerStatus]:
     ):
         try:
             statuses = list_remote_mcp_servers(state.REMOTE_WORKSPACE_CONFIG)
-            return cast(list[mcp_client.ServerStatus], statuses)
+            return _with_builtins(cast(list[mcp_client.ServerStatus], statuses))
         except RemoteWorkspaceError as exc:
             raise HTTPException(503, str(exc)) from exc
     return mcp_client.manager.status()
@@ -46,20 +78,22 @@ def list_mcp_servers() -> list[mcp_client.ServerStatus]:
 
 @router.post("/mcp/servers", tags=["MCP"])
 def add_mcp_server(body: MCPServerCreate) -> list[mcp_client.ServerStatus]:
+    if mcp_client.manager.is_builtin(body.name):
+        raise HTTPException(409, f"a server named '{body.name}' already exists (built-in)")
     if (
         state.DEPLOYMENT_PROFILE is DeploymentProfile.WEB
         and state.REMOTE_WORKSPACE_CONFIG is not None
     ):
         try:
-            return cast(
-                list[mcp_client.ServerStatus],
-                add_remote_mcp_server(state.REMOTE_WORKSPACE_CONFIG, body.model_dump()),
+            return _with_builtins(
+                cast(
+                    list[mcp_client.ServerStatus],
+                    add_remote_mcp_server(state.REMOTE_WORKSPACE_CONFIG, body.model_dump()),
+                )
             )
         except RemoteWorkspaceError as exc:
             raise HTTPException(503, str(exc)) from exc
-    config = mcp_client.MCPServerConfig(
-        name=body.name, command=body.command, args=body.args, env=body.env, enabled=body.enabled
-    )
+    config = _server_config(body)
     try:
         mcp_client.manager.add_server(config)
     except ValueError as e:
@@ -69,14 +103,17 @@ def add_mcp_server(body: MCPServerCreate) -> list[mcp_client.ServerStatus]:
 
 @router.put("/mcp/servers/{name}", tags=["MCP"])
 def toggle_mcp_server(name: str, body: MCPServerToggle) -> list[mcp_client.ServerStatus]:
+    _reject_builtin(name)
     if (
         state.DEPLOYMENT_PROFILE is DeploymentProfile.WEB
         and state.REMOTE_WORKSPACE_CONFIG is not None
     ):
         try:
-            return cast(
-                list[mcp_client.ServerStatus],
-                toggle_remote_mcp_server(state.REMOTE_WORKSPACE_CONFIG, name, body.enabled),
+            return _with_builtins(
+                cast(
+                    list[mcp_client.ServerStatus],
+                    toggle_remote_mcp_server(state.REMOTE_WORKSPACE_CONFIG, name, body.enabled),
+                )
             )
         except RemoteWorkspaceError as exc:
             raise HTTPException(503, str(exc)) from exc
@@ -89,20 +126,23 @@ def toggle_mcp_server(name: str, body: MCPServerToggle) -> list[mcp_client.Serve
 
 @router.patch("/mcp/servers/{name}", tags=["MCP"])
 def update_mcp_server(name: str, body: MCPServerCreate) -> list[mcp_client.ServerStatus]:
+    _reject_builtin(name, body.name)
     if (
         state.DEPLOYMENT_PROFILE is DeploymentProfile.WEB
         and state.REMOTE_WORKSPACE_CONFIG is not None
     ):
         try:
-            return cast(
-                list[mcp_client.ServerStatus],
-                update_remote_mcp_server(state.REMOTE_WORKSPACE_CONFIG, name, body.model_dump()),
+            return _with_builtins(
+                cast(
+                    list[mcp_client.ServerStatus],
+                    update_remote_mcp_server(
+                        state.REMOTE_WORKSPACE_CONFIG, name, body.model_dump()
+                    ),
+                )
             )
         except RemoteWorkspaceError as exc:
             raise HTTPException(503, str(exc)) from exc
-    config = mcp_client.MCPServerConfig(
-        name=body.name, command=body.command, args=body.args, env=body.env, enabled=body.enabled
-    )
+    config = _server_config(body)
     try:
         mcp_client.manager.update_server(name, config)
     except KeyError as e:
@@ -114,14 +154,17 @@ def update_mcp_server(name: str, body: MCPServerCreate) -> list[mcp_client.Serve
 
 @router.delete("/mcp/servers/{name}", tags=["MCP"])
 def remove_mcp_server(name: str) -> list[mcp_client.ServerStatus]:
+    _reject_builtin(name)
     if (
         state.DEPLOYMENT_PROFILE is DeploymentProfile.WEB
         and state.REMOTE_WORKSPACE_CONFIG is not None
     ):
         try:
-            return cast(
-                list[mcp_client.ServerStatus],
-                delete_remote_mcp_server(state.REMOTE_WORKSPACE_CONFIG, name),
+            return _with_builtins(
+                cast(
+                    list[mcp_client.ServerStatus],
+                    delete_remote_mcp_server(state.REMOTE_WORKSPACE_CONFIG, name),
+                )
             )
         except RemoteWorkspaceError as exc:
             raise HTTPException(503, str(exc)) from exc

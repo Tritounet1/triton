@@ -181,7 +181,7 @@ def _provider_messages(
             {
                 key: value
                 for key, value in message.items()
-                if key not in {"model", "generated_images"}
+                if key not in {"model", "generated_images", "tool_preview"}
             },
         )
         for message in messages

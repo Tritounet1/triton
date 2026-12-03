@@ -8,9 +8,10 @@ from pydantic import BaseModel
 
 from triton.api import state
 from triton.api.deps import _session_file_path
+from triton.api.forma import delete_session_scenes
 from triton.api.projects import list_projects
 from triton.deployment import DeploymentProfile
-from triton.llm.chat_loop import compress_history_if_needed
+from triton.llm.chat_loop import compress_history_if_needed, is_tool_preview
 from triton.remote_workspaces import (
     RemoteWorkspaceError,
     delete_remote_workspace,
@@ -282,7 +283,7 @@ def export_session_as_markdown(messages: list[dict[str, object]], title: str) ->
     first_turn = True
     for m in messages:
         role = m.get("role")
-        if role in ("system", "tool"):
+        if role in ("system", "tool") or is_tool_preview(m):
             continue
 
         if role == "user":
@@ -360,6 +361,7 @@ def remove_session(session_id: str) -> dict[str, bool]:
     if not delete_session(session_id):
         raise HTTPException(404, "session not found")
     discard_snapshot(session_id)
+    delete_session_scenes(session_id)
     if (
         state.DEPLOYMENT_PROFILE is DeploymentProfile.WEB
         and state.REMOTE_WORKSPACE_CONFIG is not None

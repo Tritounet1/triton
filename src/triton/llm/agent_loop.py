@@ -12,17 +12,22 @@ from openai.types.chat import (
     ChatCompletionToolParam,
 )
 
-from triton.llm.api import ChatResult, is_transient_error
+from triton.llm.api import ChatResult, get_model, is_transient_error
 from triton.llm.chat_loop import (
     MAX_ITERATIONS,
+    MAX_TOOL_PREVIEWS,
     compress_history_if_needed,
+    is_tool_preview,
+    limit_tool_previews,
     timed_stream_chat,
     to_tool_call_params,
+    tool_preview_message,
+    with_system_extras,
 )
 from triton.storage.logs import log_event
 from triton.storage.projects import Project
 from triton.storage.sessions import allow_always, is_yolo_enabled, load_always_allowed
-from triton.tools import WRITE_TOOL_NAMES, Tool, enforce_project_sandbox
+from triton.tools import WRITE_TOOL_NAMES, Tool, enforce_project_sandbox, tool_result_images
 
 # stops the agentic loop once this many tool calls in a row have failed -
 # a stronger "genuinely stuck" signal than a plain iteration count, catching
@@ -169,7 +174,7 @@ def turn_index_of(messages: list[ChatCompletionMessageParam]) -> int:
     turn. Must be called on the full, uncompressed history:
     compress_history_if_needed can collapse old turns into one system
     message, undercounting turns if called after it runs."""
-    return sum(1 for m in messages if m.get("role") == "user")
+    return sum(1 for m in messages if m.get("role") == "user" and not is_tool_preview(m))
 
 
 def _only_approved_edits(args: dict[str, object], approved_paths: set[str]) -> dict[str, object]:
@@ -222,6 +227,7 @@ def execute_tool_call(
                     args,
                     runtime.project,
                     remote_workspace=runtime.remote_workspace,
+                    trusted=tool is not None and tool.trusted,
                 )
 
             # snapshot before the write actually runs, not after
@@ -249,6 +255,7 @@ def execute_tool_call(
                 result = f"unknown tool: {name}"
             elif (
                 tool.read_only
+                or tool.trusted
                 or name in load_always_allowed(session_id)
                 or is_yolo_enabled(session_id)
                 or force_yolo
@@ -318,7 +325,12 @@ def run_agent_loop(
     force_yolo: bool = False,
     is_cancelled: Callable[[], bool] | None = None,
     on_loop_exit: Callable[[], None] | None = None,
+    system_extras: Callable[[], str | None] | None = None,
+    accepts_images: Callable[[str], bool] | None = None,
 ) -> Iterator[AgentEvent]:
+    def images_accepted(model_id: str) -> bool:
+        return accepts_images is not None and accepts_images(model_id)
+
     # computed before compression can collapse old turns away - see
     # turn_index_of's own docstring
     turn_index = turn_index_of(messages)
@@ -347,9 +359,17 @@ def run_agent_loop(
         reply: ChatResult | None = None
 
         yield ModelCallStarted(iteration)
+        model_messages = messages
+        if any(is_tool_preview(message) for message in messages):
+            model_messages = limit_tool_previews(
+                messages, MAX_TOOL_PREVIEWS if images_accepted(model or get_model()) else 0
+            )
+        model_messages = with_system_extras(
+            model_messages, system_extras() if system_extras is not None else None
+        )
         try:
             for event in timed_stream_chat(
-                messages,
+                model_messages,
                 tools=runtime.schemas(),
                 model=model,
                 session_id=session_id,
@@ -402,6 +422,7 @@ def run_agent_loop(
                 )
             )
 
+            previews: list[tuple[str, list[str]]] = []
             for tool_call in reply.tool_calls:
                 if tool_call.type != "function":
                     continue
@@ -417,8 +438,13 @@ def run_agent_loop(
                 )
                 turn_has_write = turn_has_write or outcome.wrote
                 result = outcome.result
+                images = tool_result_images(result)
+                if images:
+                    previews.append((tool_call.function.name, list(images)))
 
-                messages.append({"role": "tool", "tool_call_id": tool_call.id, "content": result})
+                messages.append(
+                    {"role": "tool", "tool_call_id": tool_call.id, "content": str(result)}
+                )
 
                 if is_tool_error(result):
                     consecutive_tool_errors += 1
@@ -432,6 +458,11 @@ def run_agent_loop(
                         break
                 else:
                     consecutive_tool_errors = 0
+
+            if previews and images_accepted(model or get_model()):
+                for tool_name, images in previews:
+                    messages.append(tool_preview_message(tool_name, images))
+                messages[:] = limit_tool_previews(messages, MAX_TOOL_PREVIEWS)
 
             continue
 

@@ -65,10 +65,30 @@ class WorkspaceSnapshotRequest(BaseModel):
 
 class MCPServerCreateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=64, pattern=MCP_SERVER_NAME_PATTERN)
-    command: str = Field(min_length=1)
+    command: str = ""
     args: list[str] = Field(default_factory=list)
     env: dict[str, str] = Field(default_factory=dict)
     enabled: bool = True
+    url: str = ""
+    headers: dict[str, str] = Field(default_factory=dict)
+    bearer_token: str = ""
+
+
+def _mcp_config(body: MCPServerCreateRequest) -> mcp_client.MCPServerConfig:
+    if bool(body.command) == bool(body.url):
+        raise HTTPException(422, "an MCP server needs either a command or a url")
+    if body.url and not body.url.startswith(("http://", "https://")):
+        raise HTTPException(422, "the url must start with http:// or https://")
+    return mcp_client.MCPServerConfig(
+        name=body.name,
+        command=body.command,
+        args=body.args,
+        env=body.env,
+        enabled=body.enabled,
+        url=body.url,
+        headers=body.headers,
+        bearer_token=body.bearer_token,
+    )
 
 
 class MCPServerToggleRequest(BaseModel):
@@ -88,7 +108,11 @@ app = FastAPI(title="Triton Workspace Runner", docs_url=None, redoc_url=None, li
 
 
 def _require_token(token: str | None) -> None:
-    if not WORKSPACE_TOKEN or token is None or not secrets.compare_digest(token, WORKSPACE_TOKEN):
+    if (
+        not WORKSPACE_TOKEN
+        or token is None
+        or not secrets.compare_digest(token.encode(), WORKSPACE_TOKEN.encode())
+    ):
         raise HTTPException(401, "workspace authentication failed")
 
 
@@ -667,13 +691,7 @@ def add_mcp_server(
     x_triton_workspace_token: str | None = Header(default=None),
 ) -> list[mcp_client.ServerStatus]:
     _require_token(x_triton_workspace_token)
-    config = mcp_client.MCPServerConfig(
-        name=body.name,
-        command=body.command,
-        args=body.args,
-        env=body.env,
-        enabled=body.enabled,
-    )
+    config = _mcp_config(body)
     try:
         mcp_client.manager.add_server(config)
     except ValueError as exc:
@@ -702,13 +720,7 @@ def update_mcp_server(
     x_triton_workspace_token: str | None = Header(default=None),
 ) -> list[mcp_client.ServerStatus]:
     _require_token(x_triton_workspace_token)
-    config = mcp_client.MCPServerConfig(
-        name=body.name,
-        command=body.command,
-        args=body.args,
-        env=body.env,
-        enabled=body.enabled,
-    )
+    config = _mcp_config(body)
     try:
         mcp_client.manager.update_server(name, config)
     except KeyError as exc:

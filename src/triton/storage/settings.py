@@ -167,3 +167,12 @@ def save_multi_agent_roles(roles: list[dict[str, object]] | None) -> None:
     """`roles=None` clears the customization, falling back to
     orchestrator.py's DEFAULT_ROLES again."""
     _save({"multi_agent_roles": roles})
+
+
+def load_tool_previews_enabled() -> bool:
+    value = _load().get("send_tool_previews")
+    return value if isinstance(value, bool) else True
+
+
+def save_tool_previews_enabled(enabled: bool) -> None:
+    _save({"send_tool_previews": enabled})

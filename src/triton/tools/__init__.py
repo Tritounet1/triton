@@ -38,9 +38,11 @@ from triton.tools._shared import (
     SESSION_AWARE_TOOLS,
     SKIP_DIR_NAMES,
     Tool,
+    ToolResult,
     enforce_project_sandbox,
     invoke_tool,
     is_skipped,
+    tool_result_images,
 )
 from triton.tools.snapshot import (
     SNAPSHOT_MAX_AGE_DAYS,
@@ -75,6 +77,7 @@ __all__ = [
     "RestoreError",
     "SnapshotDiff",
     "Tool",
+    "ToolResult",
     "commit_diff_snapshot",
     "commit_snapshot_file_content",
     "diff_snapshot",
@@ -90,6 +93,7 @@ __all__ = [
     "rebuild_tools_list",
     "restore_snapshot",
     "snapshot_file_content",
+    "tool_result_images",
     "validate_snapshot_relative_path",
 ]
 

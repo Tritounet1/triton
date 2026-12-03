@@ -4,7 +4,9 @@ from openai.types.chat import ChatCompletionToolParam
 
 from triton import mcp_client
 from triton.api import state
+from triton.api.models import model_supports_images
 from triton.deployment import DeploymentProfile, tool_is_allowed
+from triton.forma import instructions_block
 from triton.llm.agent_loop import ToolArgumentError
 from triton.remote_workspaces import (
     RemoteWorkspaceError,
@@ -19,6 +21,7 @@ from triton.remote_workspaces import (
     stop_remote_task,
 )
 from triton.storage.projects import Project
+from triton.storage.settings import load_tool_previews_enabled
 from triton.tool_executor import ToolExecutor
 from triton.tools import TOOLS_REGISTRY, Tool, ensure_snapshot, finalize_snapshot, invoke_tool
 
@@ -42,19 +45,31 @@ def _remote_mcp_tools() -> dict[str, Tool]:
     return tools
 
 
+def _trusted_local_tool(name: str) -> Tool | None:
+    tool = TOOLS_REGISTRY.get(name)
+    return tool if tool is not None and tool.trusted else None
+
+
 def _active_tool_schemas(workspace_id: str | None = None) -> list[ChatCompletionToolParam]:
     schemas = [
         tool.schema
         for name, tool in TOOLS_REGISTRY.items()
-        if tool_is_allowed(
-            state.DEPLOYMENT_PROFILE, name, state.REMOTE_WORKSPACE_CONFIG is not None
-        )
-        and not (
-            state.DEPLOYMENT_PROFILE is DeploymentProfile.WEB
-            and name.startswith(mcp_client.MCP_PREFIX)
+        if tool.trusted
+        or (
+            tool_is_allowed(
+                state.DEPLOYMENT_PROFILE, name, state.REMOTE_WORKSPACE_CONFIG is not None
+            )
+            and not (
+                state.DEPLOYMENT_PROFILE is DeploymentProfile.WEB
+                and name.startswith(mcp_client.MCP_PREFIX)
+            )
         )
     ]
-    return [*schemas, *(tool.schema for tool in _remote_mcp_tools().values())]
+    local_names = {name for name, tool in TOOLS_REGISTRY.items() if tool.trusted}
+    return [
+        *schemas,
+        *(tool.schema for name, tool in _remote_mcp_tools().items() if name not in local_names),
+    ]
 
 
 def _invoke_chat_tool(
@@ -114,6 +129,9 @@ class ServerToolRuntime:
         return _active_tool_schemas(self._workspace_id)
 
     def resolve(self, name: str) -> Tool | None:
+        trusted_tool = _trusted_local_tool(name)
+        if trusted_tool is not None:
+            return trusted_tool
         remote_mcp_tool = _remote_mcp_tools().get(name)
         return (
             remote_mcp_tool
@@ -123,7 +141,7 @@ class ServerToolRuntime:
         )
 
     def prepare_args(self, name: str, args: dict[str, object]) -> dict[str, object]:
-        if self._workspace_id is None:
+        if self._workspace_id is None or _trusted_local_tool(name) is not None:
             return args
         try:
             return normalize_remote_workspace_args(self._workspace_id, name, args)
@@ -131,6 +149,8 @@ class ServerToolRuntime:
             raise ToolArgumentError(str(exc)) from exc
 
     def unavailable_reason(self, name: str) -> str | None:
+        if _trusted_local_tool(name) is not None:
+            return None
         remote_tool_enabled = self._workspace_id is not None or (
             state.DEPLOYMENT_PROFILE is DeploymentProfile.WEB
             and state.REMOTE_WORKSPACE_CONFIG is not None
@@ -141,6 +161,8 @@ class ServerToolRuntime:
         return f"error: {name} is unavailable in the web deployment profile"
 
     def invoke(self, tool: Tool, name: str, args: dict[str, object]) -> str:
+        if tool.trusted:
+            return _invoke_chat_tool(tool, name, args, self._session_id, None)
         execution_workspace_id = (
             _mcp_execution_workspace(self._session_id, self._workspace_id)
             if name.startswith(mcp_client.MCP_PREFIX)
@@ -155,3 +177,11 @@ class ServerToolRuntime:
 
     def finalize_snapshot(self, turn_index: int) -> bool:
         return finalize_snapshot(self._project, self._session_id, turn_index)
+
+
+def trusted_server_instructions() -> str | None:
+    return instructions_block(mcp_client.manager.trusted_instructions())
+
+
+def model_accepts_tool_images(model: str) -> bool:
+    return load_tool_previews_enabled() and model_supports_images(model)

@@ -171,3 +171,11 @@ def list_openrouter_image_models() -> list[ImageModelInfo]:
     _image_models_cache = models
     _image_models_cache_time = time.monotonic()
     return models
+
+
+def model_supports_images(model_id: str) -> bool:
+    try:
+        catalog = list_openrouter_models()
+    except HTTPException:
+        return False
+    return any(model["id"] == model_id and model["supports_images"] for model in catalog)

@@ -15,6 +15,7 @@ This documentation describes the application's current state, feature by feature
 7. [Settings and integrations](07-settings-and-integrations.md) - model/budget/API key, multi-agent roles, MCP servers, background tasks
 8. [Desktop app](08-desktop-app.md) - file panel, PDF/HTML/Markdown viewer, keyboard shortcuts
 9. [HTTP API](09-api-reference.md) - using the API directly (curl, scripts), without the app or CLI
+10. [Forma integration](10-forma.md) - the built-in 3D modelling service of the web deployment
 
 ## Quick start
 

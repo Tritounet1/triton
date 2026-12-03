@@ -524,7 +524,13 @@ def _run_subtask(
                         else None
                     )
                     result = invoke_agent_tool(
-                        registry.get(name), name, args, project, workspace, before_execute
+                        registry.get(name),
+                        name,
+                        args,
+                        project,
+                        workspace,
+                        before_execute,
+                        session_id=session_id,
                     )
                 log_event(
                     type="orchestrator_subtask_tool_call",

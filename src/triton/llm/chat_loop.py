@@ -86,6 +86,78 @@ def build_system_message(
     return {"role": "system", "content": content}
 
 
+TOOL_PREVIEW_KEY = "tool_preview"
+MAX_TOOL_PREVIEWS = 2
+TOOL_PREVIEW_PLACEHOLDER = "[older tool preview image omitted]"
+
+
+def is_tool_preview(message: object) -> bool:
+    return isinstance(message, dict) and bool(
+        cast(dict[str, object], message).get(TOOL_PREVIEW_KEY)
+    )
+
+
+def tool_preview_message(tool_name: str, images: list[str]) -> ChatCompletionMessageParam:
+    parts: list[dict[str, object]] = [
+        {"type": "text", "text": f"Image preview returned by {tool_name}:"}
+    ]
+    parts.extend({"type": "image_url", "image_url": {"url": image}} for image in images)
+    return cast(
+        ChatCompletionMessageParam,
+        {"role": "user", "content": parts, TOOL_PREVIEW_KEY: True},
+    )
+
+
+def _without_preview_images(message: ChatCompletionMessageParam) -> ChatCompletionMessageParam:
+    content = message.get("content")
+    if not isinstance(content, list):
+        return message
+    parts: list[object] = []
+    for part in cast(list[object], content):
+        if isinstance(part, dict) and cast(dict[str, object], part).get("type") == "image_url":
+            parts.append({"type": "text", "text": TOOL_PREVIEW_PLACEHOLDER})
+        else:
+            parts.append(part)
+    return cast(ChatCompletionMessageParam, {**message, "content": parts})
+
+
+def _has_preview_image(message: ChatCompletionMessageParam) -> bool:
+    content = message.get("content")
+    return isinstance(content, list) and any(
+        isinstance(part, dict) and cast(dict[str, object], part).get("type") == "image_url"
+        for part in cast(list[object], content)
+    )
+
+
+def limit_tool_previews(
+    messages: list[ChatCompletionMessageParam], keep: int = MAX_TOOL_PREVIEWS
+) -> list[ChatCompletionMessageParam]:
+    with_images = [
+        index
+        for index, message in enumerate(messages)
+        if is_tool_preview(message) and _has_preview_image(message)
+    ]
+    stale = set(with_images[: max(len(with_images) - keep, 0)])
+    if not stale:
+        return messages
+    return [
+        _without_preview_images(message) if index in stale else message
+        for index, message in enumerate(messages)
+    ]
+
+
+def with_system_extras(
+    messages: list[ChatCompletionMessageParam], extras: str | None
+) -> list[ChatCompletionMessageParam]:
+    if not extras or not messages or messages[0].get("role") != "system":
+        return messages
+    content = messages[0].get("content")
+    if not isinstance(content, str):
+        return messages
+    first = cast(ChatCompletionMessageParam, {**messages[0], "content": f"{content}\n\n{extras}"})
+    return [first, *messages[1:]]
+
+
 # rough approximation: no real tokenizer, estimated from the size of the
 # history's json (1 token ~= 4 characters, very approximate)
 MAX_CONTEXT_CHARS = 8000
@@ -184,7 +256,7 @@ def estimate_size(messages: list[ChatCompletionMessageParam]) -> int:
 
 def turn_start_indices(messages: list[ChatCompletionMessageParam]) -> list[int]:
     """Indices of "user" messages in the history: each one marks the start of a turn."""
-    return [i for i, m in enumerate(messages) if m["role"] == "user"]
+    return [i for i, m in enumerate(messages) if m["role"] == "user" and not is_tool_preview(m)]
 
 
 def _without_attachments(
@@ -207,7 +279,9 @@ def _without_attachments(
         # the provider should receive. Preserve one small factual marker for
         # a future summary instead of its potentially multi-megabyte pixels.
         clean_message = {
-            key: value for key, value in message.items() if key not in {"model", "generated_images"}
+            key: value
+            for key, value in message.items()
+            if key not in {"model", "generated_images", TOOL_PREVIEW_KEY}
         }
         if generated_images and not clean_message.get("content"):
             clean_message["content"] = "[image generated for the preceding user prompt]"

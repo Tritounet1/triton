@@ -14,7 +14,11 @@ from triton.api.deps import (
     generate_conversation_title,
     resolve_session,
 )
-from triton.api.tool_runtime import ServerToolRuntime
+from triton.api.tool_runtime import (
+    ServerToolRuntime,
+    model_accepts_tool_images,
+    trusted_server_instructions,
+)
 from triton.deployment import DeploymentProfile
 from triton.llm.agent_loop import (
     AgentEvent,
@@ -204,6 +208,8 @@ def run_chat_stream(
         force_yolo=force_yolo,
         is_cancelled=lambda: session_id in state.CANCELLED_SESSIONS,
         on_loop_exit=lambda: state.CANCELLED_SESSIONS.discard(session_id),
+        system_extras=trusted_server_instructions,
+        accepts_images=model_accepts_tool_images,
     ):
         payload = _sse_payload(event)
         if payload is not None:
