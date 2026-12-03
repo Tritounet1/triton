@@ -1,3 +1,4 @@
+import { Button } from "@astryxdesign/core/Button";
 import { ChatToolCalls } from "@astryxdesign/core/Chat";
 import { type ReactNode } from "react";
 import {
@@ -12,8 +13,36 @@ import {
 } from "./chatMessages";
 import { EditFileDiff, EditFileEdits } from "./EditFileDiff";
 import { formatArgs } from "./format";
+import { isFormaShowSceneTool, parseShowSceneResult } from "./formaApi";
+import { CubeIcon } from "./icons";
 
-export function toolResultDetail(t: ToolCallLike): ReactNode {
+export interface ToolResultDetailOptions {
+  onOpenFormaScene?: (sceneId: string) => void;
+}
+
+export function toolResultDetail(t: ToolCallLike, options: ToolResultDetailOptions = {}): ReactNode {
+  const { onOpenFormaScene } = options;
+  if (onOpenFormaScene && isFormaShowSceneTool(t.tool)) {
+    const scene = parseShowSceneResult(t.result);
+    if (scene) {
+      return (
+        <div className="flex flex-col gap-2">
+          <div>
+            <Button
+              label="Ouvrir dans la visionneuse 3D"
+              icon={<CubeIcon />}
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                onOpenFormaScene(scene.sceneId);
+              }}
+            />
+          </div>
+          <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap text-xs">{t.result}</pre>
+        </div>
+      );
+    }
+  }
   if (t.tool === "edit_file") {
     const edits = parseEditFileEdits(t.args);
     if (edits.length > 0) return <EditFileEdits edits={edits} />;
