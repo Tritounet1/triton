@@ -1,7 +1,7 @@
 [project]
-name = "harness"
+name = "triton"
 version = "0.1.0"
-description = "Add your description here"
+description = "A Python AI-agent harness for understanding how tools like Claude Code and Claude Desktop work."
 requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.141.1",
