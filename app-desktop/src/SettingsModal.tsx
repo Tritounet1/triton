@@ -6,12 +6,14 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { ApiKeySettings } from "./ApiKeySettings";
 import { BackupSettings } from "./BackupSettings";
+import { FormaSettings } from "./FormaSettings";
 import { ImageGenerationSettings } from "./ImageGenerationSettings";
 import {
   BrainIcon,
   ChartBarIcon,
   ClockIcon,
   CpuIcon,
+  CubeIcon,
   DownloadIcon,
   ImageIcon,
   KeyIcon,
@@ -40,7 +42,8 @@ type SettingsCategory =
   | "scheduled_tasks"
   | "memory"
   | "logs"
-  | "backup";
+  | "backup"
+  | "forma";
 
 type CategoryGroup = "Général" | "Agents" | "Outils" | "Données";
 
@@ -77,6 +80,7 @@ const CATEGORIES: CategoryDef[] = [
     icon: <ImageIcon className="h-4 w-4" />,
     group: "Outils",
   },
+  { id: "forma", label: "Forma", icon: <CubeIcon className="h-4 w-4" />, group: "Outils" },
   {
     id: "scheduled_tasks",
     label: "Tâches récurrentes",
@@ -111,10 +115,12 @@ const WEB_REMOTE_WORKSPACE_CATEGORY_IDS: SettingsCategory[] = [
   "scheduled_tasks",
 ];
 
-function webCategories(remoteWorkspacesEnabled: boolean): CategoryDef[] {
-  const ids = remoteWorkspacesEnabled
-    ? [...WEB_CATEGORY_IDS, ...WEB_REMOTE_WORKSPACE_CATEGORY_IDS]
-    : WEB_CATEGORY_IDS;
+function webCategories(remoteWorkspacesEnabled: boolean, formaEnabled: boolean): CategoryDef[] {
+  const ids = [
+    ...WEB_CATEGORY_IDS,
+    ...(remoteWorkspacesEnabled ? WEB_REMOTE_WORKSPACE_CATEGORY_IDS : []),
+    ...(formaEnabled ? (["forma"] as SettingsCategory[]) : []),
+  ];
   return CATEGORIES.filter((category) => ids.includes(category.id));
 }
 
@@ -123,6 +129,7 @@ interface SettingsModalProps {
   onClose: () => void;
   isWebDeployment?: boolean;
   remoteWorkspacesEnabled?: boolean;
+  formaEnabled?: boolean;
   // the current model is held by App.tsx (apiModel) for use elsewhere
   // (composer, avatar...) - propagated down to ModelSettings so a change
   // reflects right away, without waiting for the modal to close.
@@ -140,6 +147,7 @@ export function SettingsModal({
   onClose,
   isWebDeployment = false,
   remoteWorkspacesEnabled = false,
+  formaEnabled = false,
   onModelChanged,
   onImageModelChanged,
 }: SettingsModalProps) {
@@ -147,7 +155,9 @@ export function SettingsModal({
     isWebDeployment ? "model" : "api_key",
   );
   const [search, setSearch] = useState("");
-  const categories = isWebDeployment ? webCategories(remoteWorkspacesEnabled) : CATEGORIES;
+  const categories = isWebDeployment
+    ? webCategories(remoteWorkspacesEnabled, formaEnabled)
+    : CATEGORIES.filter((c) => c.id !== "forma");
 
   const filtered = categories.filter((c) =>
     c.label.toLowerCase().includes(search.trim().toLowerCase()),
@@ -233,6 +243,7 @@ export function SettingsModal({
             {category === "memory" && <MemorySettings />}
             {category === "logs" && <LogsSettings />}
             {category === "backup" && <BackupSettings />}
+            {category === "forma" && <FormaSettings />}
           </div>
         </div>
       </div>
