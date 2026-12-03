@@ -1,5 +1,6 @@
 """Shared agentic-loop building blocks used by both entry points (main.py's
-CLI and server.py's HTTP/SSE API) and by orchestrator.py's multi-agent
+CLI and triton.api's HTTP/SSE API, both through llm/agent_loop.py) and by
+orchestrator.py's multi-agent
 subtasks: building the system message, timing/logging model calls, and
 compressing history once it grows too large. Kept independent of any
 particular I/O model (no Rich, no FastAPI) so it can be reused as-is."""
@@ -27,9 +28,9 @@ SYSTEM_PROMPT = "You are a concise and clear assistant."
 # raised from 10, then from 25: a single non-trivial task (e.g. scaffolding
 # a whole small app - one real conversation needed 20+ tool calls just to
 # get a Next.js project past `pnpm build`) can genuinely need this many,
-# and the length-truncation retry in run_chat_stream also spends an
+# and the length-truncation retry in run_agent_loop also spends an
 # iteration each time it happens. Kept generous on purpose: the real
-# safety net against a genuinely stuck loop is run_chat_stream's own
+# safety net against a genuinely stuck loop is run_agent_loop's own
 # MAX_CONSECUTIVE_TOOL_ERRORS, not this count - a long but successful task
 # shouldn't need a manual "Continue" click partway through.
 MAX_ITERATIONS = 100
@@ -148,7 +149,7 @@ def timed_stream_chat(
     (see stream_chat). `session_id`, logged alongside every other field
     here, is what the /cost command's GET /sessions/{id}/cost endpoint
     filters model_call events by - omit it (as every caller except
-    server.py's run_chat_stream does) and this call is simply left out of
+    llm/agent_loop.py's run_agent_loop does) and this call is simply left out of
     any per-conversation cost total. `project_id` is persisted directly too,
     so the global cost dashboard keeps the original attribution even if the
     project is later deleted and its session marker is cleared."""
@@ -190,7 +191,7 @@ def _without_attachments(
     messages: list[ChatCompletionMessageParam],
 ) -> list[ChatCompletionMessageParam]:
     """Replaces embedded image/file data (data: URIs, easily hundreds of KB
-    to several MB each - see build_user_content in server.py) with a short
+    to several MB each - see build_user_content in api/chat.py) with a short
     placeholder. The summary only needs to know an attachment was there,
     not its actual bytes: without this, summarizing a batch of old turns
     that happened to include an image/PDF re-sends that attachment in full
@@ -252,7 +253,7 @@ def compress_history_if_needed(
     keeping the system prompt and the most recent turns intact (so an
     assistant/tool_calls pair is never cut in the middle). Returns the
     history (unchanged or compressed) and a message to log, if compression
-    happened. `force=True` (the /compact command - see server.py's POST
+    happened. `force=True` (the /compact command - see api/sessions.py's POST
     /sessions/{id}/compact) skips the size check below and always
     summarizes the oldest turns, as long as there are enough of them to
     leave KEEP_RECENT_TURNS untouched."""

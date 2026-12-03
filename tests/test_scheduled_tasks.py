@@ -1,6 +1,6 @@
 """Recurring prompts (PLAN.md's "Tâches récurrentes (façon cron)" entry):
 storage/scheduled_tasks.py's compute_next_run/due_tasks/mark_fired (the
-"no catch-up" contract), the CRUD endpoints, and that server.py's poll
+"no catch-up" contract), the CRUD endpoints, and that api/scheduler.py's poll
 loop actually resends a due task's prompt into its own dedicated session
 with confirmations bypassed (force_yolo) since nobody is present to
 answer one. No real thread/poll loop driven here: _run_scheduled_task is
@@ -19,6 +19,9 @@ from openai.types.chat import (
 from openai.types.chat.chat_completion_message_function_tool_call import Function
 
 import server
+from triton.api import chat as chat_api
+from triton.api import scheduler
+from triton.llm import agent_loop
 from triton.llm.api import ChatResult
 from triton.storage import projects, scheduled_tasks, sessions, settings
 
@@ -27,12 +30,11 @@ from triton.storage import projects, scheduled_tasks, sessions, settings
 def _isolated_storage(tmp_path, monkeypatch):
     sessions_dir = tmp_path / "sessions"
     monkeypatch.setattr(sessions, "SESSIONS_DIR", sessions_dir)
-    monkeypatch.setattr(server, "SESSIONS_DIR", sessions_dir)
     monkeypatch.setattr(projects, "PROJECTS_FILE", tmp_path / "projects.json")
     monkeypatch.setattr(settings, "SETTINGS_FILE", tmp_path / "settings.json")
-    # server.py does `from triton.storage import scheduled_tasks` (the
+    # triton.api does `from triton.storage import scheduled_tasks` (the
     # module itself, not individual names) - a single patch on the module
-    # object is enough, unlike SESSIONS_DIR's own footgun elsewhere.
+    # object is enough.
     monkeypatch.setattr(scheduled_tasks, "SCHEDULED_TASKS_FILE", tmp_path / "scheduled_tasks.json")
 
 
@@ -295,7 +297,7 @@ def _write_reply(project_dir):
 
 
 def test_run_scheduled_task_bypasses_confirmation_and_appends_the_prompt(tmp_path, monkeypatch):
-    monkeypatch.setattr(server, "is_api_key_configured", lambda: True)
+    monkeypatch.setattr(chat_api, "is_api_key_configured", lambda: True)
     project = _project(tmp_path)
     project_dir = tmp_path / "myproject"
 
@@ -334,9 +336,9 @@ def test_run_scheduled_task_bypasses_confirmation_and_appends_the_prompt(tmp_pat
                 finish_reason="stop",
             )
 
-    monkeypatch.setattr(server, "timed_stream_chat", fake_timed_stream_chat)
+    monkeypatch.setattr(agent_loop, "timed_stream_chat", fake_timed_stream_chat)
 
-    server._run_scheduled_task(task)
+    scheduler._run_scheduled_task(task)
 
     assert call_count == 2
     assert (project_dir / "hello.txt").read_text() == "hi"
@@ -348,12 +350,12 @@ def test_run_scheduled_task_skips_silently_if_its_session_was_deleted(tmp_path, 
     """The dedicated session can be deleted independently (DELETE
     /sessions/{id}) without deleting the schedule pointing at it - a
     later fire must not crash the whole poll loop over one broken task."""
-    monkeypatch.setattr(server, "is_api_key_configured", lambda: True)
+    monkeypatch.setattr(chat_api, "is_api_key_configured", lambda: True)
 
     def _fail_if_called(*_args, **_kwargs):
         raise AssertionError("must not attempt to call the model for a missing session")
 
-    monkeypatch.setattr(server, "timed_stream_chat", _fail_if_called)
+    monkeypatch.setattr(agent_loop, "timed_stream_chat", _fail_if_called)
 
     task = scheduled_tasks.create_task(
         prompt="x",
@@ -363,7 +365,7 @@ def test_run_scheduled_task_skips_silently_if_its_session_was_deleted(tmp_path, 
         session_id="does-not-exist",
     )
 
-    server._run_scheduled_task(task)  # must not raise
+    scheduler._run_scheduled_task(task)  # must not raise
 
 
 def test_scheduler_dispatches_due_tasks_without_waiting_for_previous_ones(monkeypatch):
@@ -410,12 +412,12 @@ def test_scheduler_dispatches_due_tasks_without_waiting_for_previous_ones(monkey
         def start(self):
             started.append((self.target, self.args, self.daemon))
 
-    monkeypatch.setattr(server, "_scheduled_task_slots", threading.BoundedSemaphore(2))
-    monkeypatch.setattr(server.threading, "Thread", FakeThread)
+    monkeypatch.setattr(scheduler, "_scheduled_task_slots", threading.BoundedSemaphore(2))
+    monkeypatch.setattr(scheduler.threading, "Thread", FakeThread)
     monkeypatch.setattr(scheduled_tasks, "due_tasks", lambda _now: [task_one, task_two])
     monkeypatch.setattr(scheduled_tasks, "mark_fired", lambda task_id, _now: fired.append(task_id))
 
-    server._dispatch_due_scheduled_tasks(datetime.now(UTC))
+    scheduler._dispatch_due_scheduled_tasks(datetime.now(UTC))
 
     assert fired == ["one", "two"]
     assert [args[0] for _, args, _ in started] == [task_one, task_two]

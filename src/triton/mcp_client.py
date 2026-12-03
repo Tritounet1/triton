@@ -2,7 +2,7 @@
 external tool servers instead of hand-coding each tool as in tools.py. A
 configured MCP server (same format as Claude Desktop: command/args/env)
 shows up as extra tools in tools.TOOLS_REGISTRY, available to the agentic
-loop in main.py and server.py without any change on their side.
+loop (llm/agent_loop.py) used by main.py and server.py without any change on their side.
 
 The MCP SDK is async; the rest of the harness (Tool.fn) is synchronous.
 Rather than rewriting the whole agentic loop as async, a dedicated asyncio
@@ -291,7 +291,7 @@ class MCPManager:
             del TOOLS_REGISTRY[key]
         rebuild_tools_list()
 
-    # ---- Synchronous API called by server.py / main.py --------------------
+    # ---- Synchronous API called by triton.api / main.py --------------------
 
     def connect(self, name: str) -> ServerConnection:
         configs = {c.name: c for c in load_configs()}

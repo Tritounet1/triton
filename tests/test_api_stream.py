@@ -2,7 +2,7 @@
 before ChatResult tracked finish_reason at all, a reasoning model burning
 its whole token budget on hidden reasoning (empty content, no tool call)
 was indistinguishable from a genuinely empty/broken response, so
-run_chat_stream (server.py) had no way to tell the two apart and retry.
+run_chat_stream (then in server.py) had no way to tell the two apart and retry.
 stream_chat's chunk-accumulation loop is where that field is captured, so
 that's what these tests pin down - with a fake stream, no network call."""
 

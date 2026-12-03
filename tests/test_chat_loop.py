@@ -108,7 +108,7 @@ def test_oversized_history_compresses_oldest_turns_only(monkeypatch):
 
 
 def test_force_compresses_a_small_history_that_would_otherwise_be_left_alone(monkeypatch):
-    """/compact (server.py's POST /sessions/{id}/compact) must be able to
+    """/compact (api/sessions.py's POST /sessions/{id}/compact) must be able to
     summarize well under MAX_CONTEXT_CHARS - that's the whole point of
     forcing it rather than waiting for the automatic trigger."""
     monkeypatch.setattr(chat_loop, "log_event", lambda **_kwargs: None)

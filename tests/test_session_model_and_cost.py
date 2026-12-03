@@ -15,23 +15,17 @@ import pytest
 from fastapi.testclient import TestClient
 
 import server
-from triton.storage import sessions
+from triton.storage import logs, sessions
 from triton.storage.logs import LOGS_FILE as REAL_LOGS_FILE
 
 
 @pytest.fixture(autouse=True)
 def _isolated_storage(tmp_path, monkeypatch):
-    # server.py imports SESSIONS_DIR/LOGS_FILE directly (`from ... import
-    # X`), its own separate names bound at import time - patching the
-    # storage module's constant alone leaves server.py's endpoints pointed
-    # at the real files, so both need patching (see test_sessions_pin.py
-    # for the same footgun).
     sessions_dir = tmp_path / "sessions"
     monkeypatch.setattr(sessions, "SESSIONS_DIR", sessions_dir)
-    monkeypatch.setattr(server, "SESSIONS_DIR", sessions_dir)
 
     logs_file = tmp_path / "events.jsonl"
-    monkeypatch.setattr(server, "LOGS_FILE", logs_file)
+    monkeypatch.setattr(logs, "LOGS_FILE", logs_file)
 
 
 @pytest.fixture

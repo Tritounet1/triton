@@ -28,7 +28,7 @@ class Tool:
 
 # tools whose implementation needs to know which conversation called them
 # (e.g. to scope a background task to the session that started it), beyond
-# the plain model-provided arguments. server.py/main.py inject session_id
+# the plain model-provided arguments. The API and CLI tool runtimes inject session_id
 # through invoke_tool() instead of the generic tool.fn(**args) call.
 SESSION_AWARE_TOOLS = {
     "start_background_task",
@@ -43,7 +43,7 @@ def invoke_tool(tool: Tool, name: str, args: dict[str, object], session_id: str)
     error string instead of letting it propagate. The model isn't actually
     bound by the JSON schema it's given - it can (and does) hallucinate an
     argument a tool doesn't accept. Without this, that raises an uncaught
-    TypeError deep inside run_chat_stream's generator and crashes the
+    TypeError deep inside run_agent_loop's generator and crashes the
     whole SSE response, not just that one call."""
     try:
         if name in SESSION_AWARE_TOOLS:

@@ -12,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import server
+from triton.api import projects as projects_api
 from triton.storage import projects
 
 
@@ -41,7 +42,7 @@ def test_next_and_pnpm_store_caches_dont_starve_the_budget(tmp_path, client, mon
 
     # a small budget makes the regression reproducible without actually
     # writing thousands of files
-    monkeypatch.setattr(server, "MAX_TREE_ENTRIES", 10)
+    monkeypatch.setattr(projects_api, "MAX_TREE_ENTRIES", 10)
 
     next_cache = root / ".next" / "cache"
     next_cache.mkdir(parents=True)

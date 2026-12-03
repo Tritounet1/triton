@@ -1,10 +1,10 @@
-import server
+from triton.api import models as models_api
 from triton.llm.api import ChatResult
 
 
 def test_compare_models_returns_response_metrics(monkeypatch):
     monkeypatch.setattr(
-        server,
+        models_api,
         "call_chat",
         lambda messages, model: ChatResult(
             content=f"answer from {model}",
@@ -15,10 +15,10 @@ def test_compare_models_returns_response_metrics(monkeypatch):
             total_tokens=30,
         ),
     )
-    monkeypatch.setattr(server, "estimate_cost", lambda *_: 0.001)
+    monkeypatch.setattr(models_api, "estimate_cost", lambda *_: 0.001)
 
-    result = server.compare_models(
-        server.ModelComparisonRequest(prompt="Compare", models=["one", "two", "one"])
+    result = models_api.compare_models(
+        models_api.ModelComparisonRequest(prompt="Compare", models=["one", "two", "one"])
     )
 
     assert [entry["model"] for entry in result] == ["one", "two"]

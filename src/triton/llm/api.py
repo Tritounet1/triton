@@ -84,7 +84,7 @@ def is_transient_error(exc: Exception) -> bool:
     bad request, an unknown model, an invalid key - would just get the
     exact same rejection again, so it's left to raise immediately instead
     of wasting the retry budget. Not private: reused by stream_chat's own
-    retry-if-nothing-produced-yet loop, and by server.py's run_chat_stream
+    retry-if-nothing-produced-yet loop, and by llm/agent_loop.py's run_agent_loop
     for its own diagnostics.
 
     A bare APIError (exact type, not a subclass) is also treated as
@@ -123,7 +123,7 @@ def _with_retry[T](make_request: Callable[[], T]) -> T:
 # argument: the completion got truncated mid-JSON, the tool call became
 # unparseable. 8192 later proved too low too: reasoning models count
 # hidden "reasoning" tokens against the same budget, and can burn through
-# it before producing any visible output (see run_chat_stream's handling
+# it before producing any visible output (see run_agent_loop's handling
 # of finish_reason == "length" for what happens when that still occurs).
 MAX_TOKENS = 16384
 
@@ -146,7 +146,7 @@ class ChatResult:
     total_tokens: int
     # "length" means max_tokens was hit before the model produced any
     # content or tool call - distinguishing this from a genuinely empty
-    # response matters because it's recoverable (see run_chat_stream):
+    # response matters because it's recoverable (see run_agent_loop):
     # reasoning models can burn their entire budget on hidden reasoning
     # tokens with nothing left over for visible output.
     finish_reason: str | None = None
@@ -305,14 +305,14 @@ def stream_chat(
     arrives, then the full ChatResult once complete (tool calls are never
     streamed chunk by chunk, just reconstructed silently). `model`
     overrides the currently selected model for this call only - same
-    convention as call_chat, used by server.py for a per-session override
+    convention as call_chat, used by the agent loop for a per-session override
     set via /model.
 
     Found via a real conversation: a stream can die ("The operation was
     aborted") right after opening, before any real content/tool-call data
     arrives - past _with_retry's scope (only covers opening the stream,
     not reading its body) and past the point call sites like
-    run_chat_stream could safely retry, since tokens may already be
+    run_agent_loop could safely retry, since tokens may already be
     relayed to the client as SSE. Handled here instead: retried from
     scratch, but the boundary is "has this attempt produced any real
     output yet" rather than "has the request been sent yet" - once true, a

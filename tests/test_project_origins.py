@@ -1,4 +1,5 @@
-import server
+from triton.api import deps, state
+from triton.api import projects as projects_api
 from triton.deployment import DeploymentProfile
 from triton.storage import projects
 
@@ -10,10 +11,10 @@ def test_projects_are_scoped_to_the_active_deployment(tmp_path, monkeypatch):
         "Remote", "workspace://web-project", project_id="web-project", origin="web"
     )
 
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.DESKTOP)
-    assert [project.id for project in server.list_projects()] == ["desktop-project"]
-    assert server._active_project("web-project") is None
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.DESKTOP)
+    assert [project.id for project in projects_api.list_projects()] == ["desktop-project"]
+    assert deps._active_project("web-project") is None
 
-    monkeypatch.setattr(server, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
-    assert [project.id for project in server.list_projects()] == ["web-project"]
-    assert server._active_project("desktop-project") is None
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    assert [project.id for project in projects_api.list_projects()] == ["web-project"]
+    assert deps._active_project("desktop-project") is None

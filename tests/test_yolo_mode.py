@@ -17,18 +17,17 @@ from openai.types.chat import (
 from openai.types.chat.chat_completion_message_function_tool_call import Function
 
 import server
+from triton.api import chat as chat_api
+from triton.api import state
+from triton.llm import agent_loop
 from triton.llm.api import ChatResult
 from triton.storage import projects, sessions, settings
 
 
 @pytest.fixture(autouse=True)
 def _isolated_storage(tmp_path, monkeypatch):
-    # server.py does `from triton.storage.sessions import SESSIONS_DIR`, its
-    # own separate name bound at import time - both need patching (see
-    # test_sessions_pin.py for the same footgun).
     sessions_dir = tmp_path / "sessions"
     monkeypatch.setattr(sessions, "SESSIONS_DIR", sessions_dir)
-    monkeypatch.setattr(server, "SESSIONS_DIR", sessions_dir)
     monkeypatch.setattr(projects, "PROJECTS_FILE", tmp_path / "projects.json")
     monkeypatch.setattr(settings, "SETTINGS_FILE", tmp_path / "settings.json")
 
@@ -122,7 +121,7 @@ def test_yolo_mode_skips_confirmation_for_a_write_tool(tmp_path, monkeypatch):
     """write_file is not read-only - normally this would emit
     confirmation_required and block on PendingConfirmation.event.wait().
     With yolo on, it must run straight through instead."""
-    monkeypatch.setattr(server, "is_api_key_configured", lambda: True)
+    monkeypatch.setattr(chat_api, "is_api_key_configured", lambda: True)
 
     project_dir = tmp_path / "myproject"
     project_dir.mkdir()
@@ -135,11 +134,11 @@ def test_yolo_mode_skips_confirmation_for_a_write_tool(tmp_path, monkeypatch):
     def fake_timed_stream_chat(*_args, **_kwargs):
         yield _tool_call_result("write_file", path=str(project_dir / "hello.txt"), content="hi")
 
-    monkeypatch.setattr(server, "timed_stream_chat", fake_timed_stream_chat)
+    monkeypatch.setattr(agent_loop, "timed_stream_chat", fake_timed_stream_chat)
 
     session_path = sessions.session_path(session_id)
     events = list(
-        server.run_chat_stream(
+        chat_api.run_chat_stream(
             session_path, sessions.load_session(session_path) or [{"role": "user", "content": "hi"}]
         )
     )
@@ -158,7 +157,7 @@ def test_without_yolo_a_write_tool_still_asks_for_confirmation(tmp_path, monkeyp
     on PendingConfirmation.event.wait() - stopping as soon as that event
     is seen leaves the generator paused right at its yield, never
     reaching that call."""
-    monkeypatch.setattr(server, "is_api_key_configured", lambda: True)
+    monkeypatch.setattr(chat_api, "is_api_key_configured", lambda: True)
 
     project_dir = tmp_path / "myproject"
     project_dir.mkdir()
@@ -170,17 +169,17 @@ def test_without_yolo_a_write_tool_still_asks_for_confirmation(tmp_path, monkeyp
     def fake_timed_stream_chat(*_args, **_kwargs):
         yield _tool_call_result("write_file", path=str(project_dir / "hello.txt"), content="hi")
 
-    monkeypatch.setattr(server, "timed_stream_chat", fake_timed_stream_chat)
+    monkeypatch.setattr(agent_loop, "timed_stream_chat", fake_timed_stream_chat)
 
     session_path = sessions.session_path(session_id)
     initial_messages = sessions.load_session(session_path) or [{"role": "user", "content": "hi"}]
-    gen = server.run_chat_stream(session_path, initial_messages)
+    gen = chat_api.run_chat_stream(session_path, initial_messages)
     events = []
     for event in gen:
         events.append(event)
         if "confirmation_required" in event:
             break
-    server.PENDING_CONFIRMATIONS.clear()
+    state.PENDING_CONFIRMATIONS.clear()
 
     assert any("confirmation_required" in e for e in events)
     assert not (project_dir / "hello.txt").exists()
