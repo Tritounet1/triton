@@ -237,7 +237,8 @@ def get_session(session_id: str) -> list[dict[str, object]]:
     path = _session_file_path(session_id)
     if not path.exists():
         raise HTTPException(404, "session not found")
-    return cast(list[dict[str, object]], load_session(path))
+    messages = cast(list[dict[str, object]], load_session(path))
+    return [message for message in messages if not is_tool_preview(message)]
 
 
 def _message_text_and_attachments(content: object) -> tuple[str, list[str]]:
