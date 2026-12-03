@@ -20,10 +20,14 @@ regardless of what the command/code text does; *reads* stay broadly
 allowed, with a short deny-list of credential stores (~/.ssh, ~/.aws,
 ...) and the harness's own data - see _MACOS_SANDBOX_PROFILE for why a
 project-only read sandbox and a whole-ROOT_DIR deny were each tried and
-abandoned. No such primitive exists on Linux/Windows, so they keep only
-the `directory`-argument confinement above - see PLAN.md for the tracked
-gap this leaves there."""
+abandoned. On Linux the same confinement uses bubblewrap (bwrap) when it
+is on PATH and can create namespaces: the filesystem is bound read-only,
+the project and cache/temp dirs read-write, and the same credential and
+harness-data paths hidden. Without a working bwrap, and on Windows, only
+the `directory`-argument confinement above applies."""
 
+import functools
+import logging
 import shutil
 import subprocess
 import sys
@@ -186,6 +190,69 @@ def _macos_sandbox_argv(directory: Path) -> list[str]:
     return argv
 
 
+_logger = logging.getLogger(__name__)
+
+
+@functools.cache
+def _bwrap_path() -> str | None:
+    found = shutil.which("bwrap")
+    if found is None:
+        return None
+    try:
+        probe = subprocess.run(
+            [found, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "true"],
+            capture_output=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return found if probe.returncode == 0 else None
+
+
+def _linux_sandbox_argv(bwrap: str, directory: Path) -> list[str]:
+    home = Path.home()
+    harness_root = ROOT_DIR.resolve()
+    argv = [bwrap, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
+    for writable in (Path(tempfile.gettempdir()).resolve(), home / ".npm", home / ".cache"):
+        argv += ["--bind-try", str(writable), str(writable)]
+    argv += ["--bind", str(directory), str(directory)]
+    denied_dirs = [home / rel for rel in _MACOS_SANDBOX_DENIED_HOME_DIRS] + [
+        harness_root / rel for rel in _MACOS_SANDBOX_DENIED_HARNESS_DIRS
+    ]
+    denied_files = [home / rel for rel in _MACOS_SANDBOX_DENIED_HOME_FILES] + [
+        harness_root / rel for rel in _MACOS_SANDBOX_DENIED_HARNESS_FILES
+    ]
+    for p in denied_dirs:
+        if p.is_dir():
+            argv += ["--tmpfs", str(p)]
+    for p in denied_files:
+        if p.is_file():
+            argv += ["--ro-bind", "/dev/null", str(p)]
+    argv += ["--chdir", str(directory)]
+    return argv
+
+
+@functools.cache
+def _warn_unconfined() -> None:
+    _logger.warning(
+        "run_shell/run_tests/run_code/background tasks are not OS-confined on %s: "
+        "only the starting directory is checked (install bubblewrap on Linux to confine "
+        "filesystem writes to the project folder)",
+        sys.platform,
+    )
+
+
+def _sandbox_prefix(directory: Path) -> list[str] | None:
+    if sys.platform == "darwin":
+        return _macos_sandbox_argv(directory)
+    if sys.platform.startswith("linux"):
+        bwrap = _bwrap_path()
+        if bwrap is not None:
+            return _linux_sandbox_argv(bwrap, directory)
+    _warn_unconfined()
+    return None
+
+
 def _run_confined(
     command: str | list[str], directory: str, timeout: float
 ) -> subprocess.CompletedProcess[str]:
@@ -194,14 +261,14 @@ def _run_confined(
     that confines and why. `command` is either a shell command string
     (run_shell, via `/bin/sh -c`) or an argv list (run_code/run_tests) -
     both reach this the same way since sandbox-exec has to wrap whichever
-    one actually runs. A no-op elsewhere: sandbox-exec doesn't exist
-    outside macOS."""
+    one actually runs. On Linux bwrap wraps it the same way when available
+    (see _linux_sandbox_argv); elsewhere it runs unconfined."""
     is_shell_string = isinstance(command, str)
-    if sys.platform == "darwin" and directory:
+    prefix = _sandbox_prefix(Path(directory).resolve()) if directory else None
+    if prefix is not None:
         argv = ["/bin/sh", "-c", command] if is_shell_string else command
-        full_argv = [*_macos_sandbox_argv(Path(directory).resolve()), *argv]
         return subprocess.run(
-            full_argv, cwd=directory, capture_output=True, text=True, timeout=timeout
+            [*prefix, *argv], cwd=directory, capture_output=True, text=True, timeout=timeout
         )
     return subprocess.run(
         command,
@@ -216,7 +283,7 @@ def _run_confined(
 def start_confined_process(
     command: str, directory: str, stdout: BinaryIO
 ) -> subprocess.Popen[bytes]:
-    """Start a long-running shell command with the same macOS confinement.
+    """Start a long-running shell command with the same confinement.
 
     ``start_background_task`` has no timeout by design, but it must not
     lose the project-write sandbox :func:`run_shell` gets just because it
@@ -224,10 +291,10 @@ def start_confined_process(
     allowed project path before reaching here.
     """
     root = Path(directory).resolve()
-    if sys.platform == "darwin":
-        argv = [*_macos_sandbox_argv(root), "/bin/sh", "-c", command]
+    prefix = _sandbox_prefix(root)
+    if prefix is not None:
         return subprocess.Popen(
-            argv,
+            [*prefix, "/bin/sh", "-c", command],
             cwd=root,
             stdout=stdout,
             stderr=subprocess.STDOUT,

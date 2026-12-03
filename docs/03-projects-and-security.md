@@ -20,7 +20,17 @@ A conversation can be linked to a project (`storage/sessions.py`'s `project_path
 
 This list is explicitly maintained in `SANDBOXED_PATH_ARGS` (`tools/_shared.py`) - a new tool with a path argument has to be added there by hand to be covered.
 
-**Known limitation**: MCP tools (schemas unknown ahead of time) aren't covered. On macOS, `run_shell` and background tasks also run under a Seatbelt profile that confines filesystem writes to the project; Linux and Windows currently retain only the path/working-directory checks. Network access is not sandboxed.
+### MCP tools
+
+MCP tool schemas aren't known ahead of time, so they get their own rules:
+
+- Every MCP-sourced tool is registered as mutating (`read_only=False`), whatever `readOnlyHint` the server advertises, so each call goes through the confirmation flow unless the user already approved that tool ("always") or `/yolo` is active. `add_mcp_server`, which spawns an arbitrary command, is mutating too.
+- When the conversation is scoped to a local project, the call's arguments are inspected recursively. A string is treated as a path when its key suggests one (`path`, `file`, `filename`, `dir`, `directory`, `folder`, `root`, `cwd`, `target`, `source`, `destination`, `uri`... including `snake_case`/`camelCase` compounds such as `targetPath`) or when its single-line value looks like one (absolute, starts with `~`, contains `../`, or is a `file://` URI). Each such path must resolve inside the project folder and outside the harness's own directory, otherwise the call is refused with the same error as the built-in tools. Non-`file://` URIs (`https://...`) are left alone.
+- With no project scoped, MCP tools stay available (many are pure network tools) but still need confirmation. In a remote workspace the path check is skipped, since the tool runs inside that workspace's container.
+
+### Known limitations
+
+The MCP argument check is heuristic: a server that takes a path under an unrelated key with a relative value (no `../`) is resolved against the project and therefore allowed. On macOS, `run_shell` and background tasks run under a Seatbelt profile and on Linux under bubblewrap when available (see below); Windows retains only the path/working-directory checks. Network access is not sandboxed.
 
 ## The write-tool safety net (snapshots)
 
@@ -43,4 +53,14 @@ Always behind an explicit UI confirmation - never triggered automatically.
 
 Before the fix, `run_shell`/`run_tests` received no `cwd` at all: the command ran in the *server's* own folder (the harness itself), not the project's - a real bug, not just a security concern (a command like `ls` listed the wrong folder). Fixed by adding a `directory` argument to both tools and routing it through the same `enforce_project_sandbox` as everything else.
 
-On macOS, Seatbelt also blocks writes outside the project even when a command contains `cd ..`; the same protection is reused by background tasks. On Linux and Windows, do not treat the working-directory check as a complete shell sandbox.
+On macOS, Seatbelt also blocks writes outside the project even when a command contains `cd ..`; the same protection is reused by background tasks.
+
+On Linux, `run_shell`, `run_tests`, `run_code` and background tasks are wrapped with bubblewrap (`bwrap`) when it is on `PATH` and can create namespaces (checked once with a probe run). The wrapper mirrors the macOS profile:
+
+- the whole filesystem is bound read-only (`--ro-bind / /`), with `/dev` and `/proc` provided;
+- the requested working directory (inside the project) and the same temp/cache dirs as macOS (`tempfile.gettempdir()`, `~/.npm`, `~/.cache`) are bound read-write;
+- the credential stores denied on macOS (`~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.docker` via an empty tmpfs; `~/.netrc`, `~/.git-credentials` by binding `/dev/null` over them, which makes reads fail) and the harness data paths (`sessions`, `logs`, `settings.json`, `.env`, `mcp_servers.json`...) are hidden;
+- the network namespace is shared, so network access keeps working;
+- the process starts in the requested directory (`--chdir`).
+
+When `bwrap` is missing, or cannot run unprivileged (the usual case in a default Docker container, including the web workspace runner image, which doesn't ship it), the tools fall back to the previous behavior and log a one-time warning. On Windows the same warning is logged, and the working-directory check is not a complete shell sandbox.
