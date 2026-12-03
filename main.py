@@ -1,10 +1,9 @@
-import json
-import time
-from typing import cast
+from collections.abc import Generator
 
 from openai.types.chat import (
     ChatCompletionMessageParam,
     ChatCompletionMessageToolCallUnion,
+    ChatCompletionToolParam,
 )
 from prompt_toolkit import PromptSession
 from prompt_toolkit.formatted_text import HTML
@@ -16,27 +15,30 @@ from rich.prompt import Prompt
 from rich.text import Text
 
 from triton import mcp_client
-from triton.llm.api import ChatResult
-from triton.llm.chat_loop import (
-    MAX_ITERATIONS,
-    build_system_message,
-    compress_history_if_needed,
-    timed_stream_chat,
-    to_tool_call_params,
+from triton.llm.agent_loop import (
+    AgentEvent,
+    ConfirmationDecision,
+    Done,
+    Info,
+    LoopError,
+    ModelCallStarted,
+    ModelReplied,
+    TextDelta,
+    ToolCallFinished,
+    execute_tool_call,
+    run_agent_loop,
 )
-from triton.storage.logs import log_event
+from triton.llm.chat_loop import build_system_message, compress_history_if_needed
 from triton.storage.projects import Project, get_project, load_projects
 from triton.storage.sessions import (
-    allow_always,
     latest_session_path,
-    load_always_allowed,
     load_session,
     load_session_project,
     new_session_path,
     save_session,
     save_session_project,
 )
-from triton.tools import TOOLS, TOOLS_REGISTRY, enforce_project_sandbox, invoke_tool
+from triton.tools import TOOLS, TOOLS_REGISTRY, Tool, invoke_tool
 
 MAX_ARG_PREVIEW = 200
 
@@ -56,90 +58,188 @@ def format_args(args: dict[str, object]) -> str:
     return ", ".join(parts)
 
 
+class CliToolRuntime:
+    def __init__(self, project: Project | None, session_id: str) -> None:
+        self._project = project
+        self._session_id = session_id
+
+    @property
+    def project(self) -> Project | None:
+        return self._project
+
+    @property
+    def remote_workspace(self) -> bool:
+        return False
+
+    def schemas(self) -> list[ChatCompletionToolParam]:
+        return TOOLS
+
+    def resolve(self, name: str) -> Tool | None:
+        return TOOLS_REGISTRY.get(name)
+
+    def prepare_args(self, name: str, args: dict[str, object]) -> dict[str, object]:
+        return args
+
+    def unavailable_reason(self, name: str) -> str | None:
+        return None
+
+    def invoke(self, tool: Tool, name: str, args: dict[str, object]) -> str:
+        return invoke_tool(tool, name, args, self._session_id)
+
+    def ensure_snapshot(self, turn_index: int) -> bool:
+        return False
+
+    def finalize_snapshot(self, turn_index: int) -> bool:
+        return False
+
+
+class _TerminalApproval:
+    def __init__(self, console: Console, tool: str, args: dict[str, object]) -> None:
+        self._console = console
+        self._tool = tool
+        self._args = args
+
+    def wait(self) -> ConfirmationDecision:
+        choice = Prompt.ask(
+            f"[yellow]allow[/yellow] {self._tool}({format_args(self._args)})? "
+            "(y: once, a: always for this conversation, n: deny)",
+            console=self._console,
+            choices=["y", "n", "a"],
+            default="n",
+        )
+        return ConfirmationDecision(approved=choice in ("y", "a"), remember=choice == "a")
+
+
+class TerminalConfirmer:
+    def __init__(self, console: Console) -> None:
+        self._console = console
+
+    def request(
+        self, confirmation_id: str, tool: str, args: dict[str, object]
+    ) -> _TerminalApproval:
+        return _TerminalApproval(self._console, tool, args)
+
+
+class TerminalRenderer:
+    def __init__(self, console: Console) -> None:
+        self._console = console
+        self._live: Live | None = None
+        self._content_parts: list[str] = []
+
+    def _reply_panel(self, subtitle: str | None = None) -> Panel:
+        return Panel(
+            Markdown("".join(self._content_parts)),
+            title="Triton",
+            title_align="left",
+            subtitle=subtitle,
+            subtitle_align="right",
+            border_style="magenta",
+        )
+
+    def _stop_live(self) -> None:
+        if self._live is not None:
+            self._live.stop()
+            self._live = None
+
+    def render(self, event: AgentEvent) -> None:
+        match event:
+            case ModelCallStarted():
+                self._content_parts = []
+                self._live = Live(
+                    Text("thinking...", style="dim"), console=self._console, refresh_per_second=12
+                )
+                self._live.start()
+            case TextDelta(text=text):
+                self._content_parts.append(text)
+                if self._live is not None:
+                    self._live.update(self._reply_panel())
+            case ModelReplied(iteration=iteration, reply=reply):
+                if self._live is not None:
+                    if self._content_parts:
+                        self._live.update(
+                            self._reply_panel(
+                                f"[dim]{reply.model} · {reply.total_tokens} tokens "
+                                f"({reply.prompt_tokens} + {reply.completion_tokens})[/dim]"
+                            )
+                        )
+                    else:
+                        self._live.update(Text(""))
+                self._stop_live()
+                if reply.tool_calls:
+                    self._console.print(
+                        f"[dim]iteration {iteration}: {len(reply.tool_calls)} tool call(s)[/dim]"
+                    )
+            case ToolCallFinished(tool=tool, args=args, result=result):
+                self._stop_live()
+                self._console.print(
+                    Panel(
+                        result,
+                        title=f"tool: {tool}({format_args(args)})",
+                        title_align="left",
+                        border_style="yellow",
+                    )
+                )
+            case Info(message=message):
+                self._stop_live()
+                self._console.print(f"[dim]{message}[/dim]\n")
+            case LoopError(message=message):
+                self._stop_live()
+                self._console.print(f"[red]{message}[/red]\n")
+            case Done():
+                self._stop_live()
+                self._console.print()
+            case _:
+                self._stop_live()
+
+    def close(self) -> None:
+        self._stop_live()
+
+
+def _drive[T](events: Generator[AgentEvent, None, T], renderer: TerminalRenderer) -> T:
+    while True:
+        try:
+            event = next(events)
+        except StopIteration as stop:
+            return stop.value
+        renderer.render(event)
+
+
 def run_tool_calls(
     console: Console,
     session_id: str,
     tool_calls: list[ChatCompletionMessageToolCallUnion],
     project: Project | None,
 ) -> list[ChatCompletionMessageParam]:
-    """Runs each tool call requested by the model (asking for confirmation
-    before tools that modify something), displays the result, and returns
-    the corresponding "tool" messages to append to the history. The "always
-    allow" choice (a) is only remembered for this conversation (session_id):
-    a new conversation starts with a clean confirmation state."""
+    """Runs each tool call requested by the model through the shared agent
+    loop's execute_tool_call (sandbox, approval and confirmation live
+    there), displays the result, and returns the corresponding "tool"
+    messages to append to the history. The "always allow" choice (a) is
+    only remembered for this conversation (session_id): a new conversation
+    starts with a clean confirmation state."""
+    renderer = TerminalRenderer(console)
+    runtime = CliToolRuntime(project, session_id)
+    confirmer = TerminalConfirmer(console)
     tool_messages: list[ChatCompletionMessageParam] = []
 
     for tool_call in tool_calls:
         if tool_call.type != "function":
             continue
-
-        name = tool_call.function.name
-        raw_args = tool_call.function.arguments
-        duration = 0.0
-
-        try:
-            args = json.loads(raw_args)
-        except json.JSONDecodeError:
-            result = f"error: invalid arguments ({raw_args})"
-            args = {}
-        else:
-            tool = TOOLS_REGISTRY.get(name)
-
-            if tool is None:
-                result = f"unknown tool: {name}"
-            elif sandbox_error := enforce_project_sandbox(name, args, project):
-                # This must run before the read-only/always-allow shortcuts:
-                # otherwise a model could read arbitrary files from the CLI
-                # without a prompt, despite the desktop API being confined.
-                result = sandbox_error
-            elif tool.read_only or name in load_always_allowed(session_id):
-                start = time.perf_counter()
-                result = invoke_tool(tool, name, args, session_id)
-                duration = time.perf_counter() - start
-            else:
-                choice = Prompt.ask(
-                    f"[yellow]allow[/yellow] {name}({format_args(args)})? "
-                    "(y: once, a: always for this conversation, n: deny)",
-                    console=console,
-                    choices=["y", "n", "a"],
-                    default="n",
-                )
-                if choice == "a":
-                    allow_always(session_id, name)
-                if choice in ("y", "a"):
-                    start = time.perf_counter()
-                    result = invoke_tool(tool, name, args, session_id)
-                    duration = time.perf_counter() - start
-                else:
-                    result = "action denied by the user"
-
-        args_repr = format_args(args)
-        console.print(
-            Panel(
-                result,
-                title=f"tool: {name}({args_repr})",
-                title_align="left",
-                border_style="yellow",
-            )
+        outcome = _drive(
+            execute_tool_call(
+                tool_call,
+                session_id=session_id,
+                runtime=runtime,
+                confirmer=confirmer,
+                turn_index=0,
+                model="",
+            ),
+            renderer,
         )
-
-        log_event(
-            type="tool_call",
-            tool=name,
-            args=args,
-            result_preview=result[:300],
-            result_chars=len(result),
-            duration_seconds=round(duration, 3),
-        )
-
         tool_messages.append(
-            {
-                "role": "tool",
-                "tool_call_id": tool_call.id,
-                "content": result,
-            }
+            {"role": "tool", "tool_call_id": tool_call.id, "content": outcome.result}
         )
 
+    renderer.close()
     return tool_messages
 
 
@@ -193,15 +293,10 @@ def select_project_for_cli(console: Console, session_id: str) -> Project | None:
 
 def compress_history(
     console: Console, messages: list[ChatCompletionMessageParam]
-) -> list[ChatCompletionMessageParam]:
-    """CLI wrapper: adds the spinner and Rich log around compress_history_if_needed."""
+) -> tuple[list[ChatCompletionMessageParam], str | None]:
+    """CLI wrapper: adds the spinner around compress_history_if_needed."""
     with console.status("[dim]compressing history...[/dim]", spinner="dots"):
-        compressed, log_message = compress_history_if_needed(messages)
-
-    if log_message:
-        console.print(f"[dim]{log_message}[/dim]\n")
-
-    return compressed
+        return compress_history_if_needed(messages)
 
 
 def main():
@@ -217,7 +312,8 @@ def main():
         session_path = new_session_path()
         messages = [build_system_message(session_path.stem)]
 
-    project = select_project_for_cli(console, session_path.stem)
+    session_id = session_path.stem
+    project = select_project_for_cli(console, session_id)
 
     console.rule("[bold cyan]Triton[/bold cyan]")
 
@@ -237,6 +333,9 @@ def main():
 
     console.print("type 'exit' or 'quit' to quit\n", style="dim")
 
+    runtime = CliToolRuntime(project, session_id)
+    confirmer = TerminalConfirmer(console)
+
     while True:
         try:
             user_input = session.prompt(HTML("<ansigreen><b>You</b></ansigreen> › ")).strip()
@@ -249,103 +348,21 @@ def main():
             break
 
         messages.append({"role": "user", "content": user_input})
-        messages = compress_history(console, messages)
 
-        iteration = 0
-        done = False
-
-        while iteration < MAX_ITERATIONS and not done:
-            iteration += 1
-
-            content_parts: list[str] = []
-            reply: ChatResult | None = None
-
-            with Live(
-                Text("thinking...", style="dim"), console=console, refresh_per_second=12
-            ) as live:
-                for event in timed_stream_chat(messages, tools=TOOLS):
-                    if isinstance(event, str):
-                        content_parts.append(event)
-                        live.update(
-                            Panel(
-                                Markdown("".join(content_parts)),
-                                title="Triton",
-                                title_align="left",
-                                border_style="magenta",
-                            )
-                        )
-                    else:
-                        reply = event
-
-                if reply is not None and content_parts:
-                    live.update(
-                        Panel(
-                            Markdown("".join(content_parts)),
-                            title="Triton",
-                            title_align="left",
-                            subtitle=f"[dim]{reply.model} · {reply.total_tokens} tokens "
-                            f"({reply.prompt_tokens} + {reply.completion_tokens})[/dim]",
-                            subtitle_align="right",
-                            border_style="magenta",
-                        )
-                    )
-                elif not content_parts:
-                    live.update(Text(""))
-
-            assert reply is not None
-
-            if reply.tool_calls:
-                console.print(
-                    f"[dim]iteration {iteration}: {len(reply.tool_calls)} tool call(s)[/dim]"
-                )
-                messages.append(
-                    {
-                        "role": "assistant",
-                        "content": reply.content,
-                        "tool_calls": to_tool_call_params(reply.tool_calls),
-                    }
-                )
-                messages.extend(
-                    run_tool_calls(console, session_path.stem, reply.tool_calls, project)
-                )
-                continue
-
-            if reply.content is None:
-                if reply.finish_reason == "length":
-                    # see server.py's run_chat_stream for why this is
-                    # recoverable rather than a hard failure
-                    console.print(
-                        "[dim]response cut off by the output length limit before producing "
-                        "anything usable, asking the model to continue...[/dim]"
-                    )
-                    messages.append(
-                        {
-                            "role": "user",
-                            "content": "Your last response was cut off by the output length "
-                            "limit before it produced any visible content or tool call. "
-                            "Continue, breaking the work into smaller steps if that's what "
-                            "caused it (e.g. write large files in smaller edits).",
-                        }
-                    )
-                    continue
-                raise RuntimeError("the model returned neither text nor a tool call.")
-
-            messages.append(
-                cast(
-                    ChatCompletionMessageParam,
-                    {"role": "assistant", "content": reply.content, "model": reply.model},
-                )
-            )
-            console.print()
-            done = True
-
-        if not done:
-            console.print(
-                f"[red]limit of {MAX_ITERATIONS} iterations reached, "
-                "the model did not conclude.[/red]\n"
-            )
-
-        save_session(session_path, messages)
+        renderer = TerminalRenderer(console)
+        try:
+            for event in run_agent_loop(
+                messages,
+                session_id=session_id,
+                project_id=project.id if project else None,
+                runtime=runtime,
+                confirmer=confirmer,
+                persist=lambda final_messages: save_session(session_path, final_messages),
+                compress=lambda history: compress_history(console, history),
+            ):
+                renderer.render(event)
+        finally:
+            renderer.close()
 
     save_session(session_path, messages)
     console.print("[dim]see you soon[/dim]")
