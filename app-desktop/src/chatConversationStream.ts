@@ -38,6 +38,7 @@ export interface ChatConversationStreamOptions {
   onStreamFinished: () => void;
   refreshSessions: () => void;
   notifyCompletion: (text: string) => void;
+  onToolCall?: (tool: string, result: string, sessionId: string | null) => void;
   startStream?: (request: ChatRequest, signal: AbortSignal) => Promise<Response>;
 }
 
@@ -116,6 +117,7 @@ export async function runChatConversationStream(options: ChatConversationStreamO
               },
             ]);
             options.setFileRefreshTick((tick) => tick + 1);
+            options.onToolCall?.(stringField(data, "tool"), stringField(data, "result"), currentSessionId);
           }
           assistantText = "";
           if (stringField(data, "tool") === "dispatch_subagent") {
