@@ -207,6 +207,7 @@ def test_non_macos_platforms_keep_the_old_cwd_only_confinement(monkeypatch, tmp_
     honestly unconfined beyond cwd, matching the documented limitation
     for Linux/Windows."""
     monkeypatch.setattr(process.sys, "platform", "linux")
+    monkeypatch.setattr(process, "_bwrap_path", lambda: None)
     project = tmp_path / "project"
     project.mkdir()
 
