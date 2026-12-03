@@ -1,0 +1,72 @@
+import { ChatToolCalls } from "@astryxdesign/core/Chat";
+import { type ReactNode } from "react";
+import {
+  editFileTarget,
+  parseEditFileEdits,
+  stripWebSearchSource,
+  toolCallStatus,
+  toolDiffStats,
+  webSearchSource,
+  type ToolCallLike,
+  type ToolMsg,
+} from "./chatMessages";
+import { EditFileDiff, EditFileEdits } from "./EditFileDiff";
+import { formatArgs } from "./format";
+
+export function toolResultDetail(t: ToolCallLike): ReactNode {
+  if (t.tool === "edit_file") {
+    const edits = parseEditFileEdits(t.args);
+    if (edits.length > 0) return <EditFileEdits edits={edits} />;
+  }
+  const { content } = t.args;
+  if (t.tool === "write_file" && typeof content === "string") {
+    // no reliable "before" to show here (unlike the confirmation preview
+    // above, which fetches the file's *current* state) - this is history,
+    // and fetching "now" would only match the pre-call state if nothing
+    // changed since, not guaranteed. The written content is a known fact.
+    return <EditFileDiff oldString="" newString={content} />;
+  }
+  const result =
+    t.tool === "web_search" ? stripWebSearchSource(t.result) : t.result;
+  return (
+    <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap text-xs">
+      {result}
+    </pre>
+  );
+}
+
+/** A multi-agent subtask's detail: its description, then its own tool
+ * calls (same ChatToolCalls component, nested) live-updated while it
+ * runs, then its result once done. */
+export function multiAgentSubtaskDetail(t: ToolMsg): ReactNode {
+  const calls = t.subtaskToolCalls ?? [];
+  return (
+    <div className="flex flex-col gap-2">
+      {t.subtaskDescription && (
+        <p className="text-xs text-secondary">{t.subtaskDescription}</p>
+      )}
+      {calls.length > 0 && (
+        <ChatToolCalls
+          defaultIsExpanded
+          calls={calls.map((c) => ({
+            name: c.tool,
+            status: toolCallStatus(c.result),
+            node:
+              c.tool === "web_search" ? webSearchSource(c.result) : undefined,
+            target:
+              c.tool === "edit_file"
+                ? editFileTarget(c.args)
+                : formatArgs(c.args),
+            ...toolDiffStats(c),
+            resultDetail: toolResultDetail(c),
+          }))}
+        />
+      )}
+      {t.result && (
+        <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap text-xs">
+          {t.result}
+        </pre>
+      )}
+    </div>
+  );
+}
