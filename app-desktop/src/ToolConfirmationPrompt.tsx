@@ -41,17 +41,17 @@ export function ToolConfirmationPrompt({
   return (
     <section
       aria-label="Autorisation requise"
-      className="animate-fade-in mx-auto flex w-full max-w-[760px] flex-col gap-3 rounded-xl border border-warn-border bg-warn-bg p-3.5"
+      className="animate-fade-in mx-auto flex w-full max-w-[760px] flex-col gap-3 rounded-xl border border-warn-border bg-warn-bg p-3.5 text-sm"
     >
-      <div className="flex items-start gap-2.5">
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-warn-icon text-warn-text">
+      <div className="flex items-start gap-3">
+        <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-lg bg-warn-icon text-warn-text">
           <TerminalIcon className="h-4 w-4" />
         </span>
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
           <button
             type="button"
             disabled={!hasDetails}
-            className="flex items-center gap-1 text-left text-sm font-semibold text-warn-text disabled:cursor-default"
+            className="flex items-center gap-1.5 text-left text-sm font-medium text-warn-text disabled:cursor-default"
             onClick={() => {
               onToggleExpanded();
             }}
@@ -77,7 +77,7 @@ export function ToolConfirmationPrompt({
             )}
           </button>
           <code
-            className={`block rounded-lg border border-warn-border bg-surface px-2.5 py-2 font-mono text-[13px] text-primary ${
+            className={`block rounded-lg border border-warn-border bg-surface px-2.5 py-2 font-mono text-xs text-ink-secondary ${
               expanded
                 ? "whitespace-pre-wrap break-all"
                 : "truncate"

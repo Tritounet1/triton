@@ -61,7 +61,7 @@ export function WebAuthGate({ children }: WebAuthGateProps) {
     <div className="flex h-full flex-wrap overflow-x-hidden overflow-y-auto bg-[var(--triton-surface)] font-sans text-[var(--triton-ink)]">
       <section
         aria-label="Présentation"
-        className="flex min-h-[320px] min-w-0 max-w-full flex-[1_1_480px] flex-col justify-between gap-12 bg-[#0b1018] p-8 text-[#e6ebf2] sm:p-12"
+        className="flex min-h-[320px] min-w-0 max-w-full flex-[1_1_480px] flex-col justify-between gap-12 bg-[#17191e] p-8 text-[#ecedef] sm:p-12"
       >
         <div className="flex items-center gap-3">
           <img src="/default-logo.png" alt="" className="h-10 w-10 rounded-[11px] object-cover" />
@@ -73,16 +73,16 @@ export function WebAuthGate({ children }: WebAuthGateProps) {
           </h1>
           <div
             aria-hidden="true"
-            className="flex flex-col rounded-2xl border border-[#222d3f] bg-[#111824] p-4 font-mono text-[13px] leading-[1.9] text-[#8a96a8]"
+            className="flex flex-col rounded-xl border border-[#2e3036] bg-[#1d1f23] p-4 font-mono text-[13px] leading-[1.9] text-[#9a9fa9]"
           >
             <span>
-              › read_file <span className="text-[#c9d2de]">src/triton/agent.py</span>
+              › read_file <span className="text-[#d4d6db]">src/triton/agent.py</span>
             </span>
             <span>
-              › search <span className="text-[#c9d2de]">"tool_call"</span>
+              › search <span className="text-[#d4d6db]">"tool_call"</span>
             </span>
             <span>
-              › edit_file <span className="text-[#c9d2de]">agent.py</span>{" "}
+              › edit_file <span className="text-[#d4d6db]">agent.py</span>{" "}
               <span className="text-[#3dd68c]">+8</span> <span className="text-[#f28b82]">−2</span>
             </span>
             <span>
@@ -90,7 +90,7 @@ export function WebAuthGate({ children }: WebAuthGateProps) {
             </span>
           </div>
         </div>
-        <span className="text-xs text-[#8a96a8]">
+        <span className="text-xs text-[#9a9fa9]">
           Instance auto-hébergée · les fichiers restent dans le runner isolé
         </span>
       </section>

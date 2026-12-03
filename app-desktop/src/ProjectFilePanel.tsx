@@ -135,15 +135,15 @@ export function ProjectFilePanel({
   return (
     <aside
       aria-label="Panneau du projet"
-      className="flex h-full w-80 shrink-0 flex-col border-l border-border bg-body"
+      className="flex h-full w-80 shrink-0 flex-col border-l border-line bg-ground"
     >
-      <div className="flex min-h-14 items-center justify-between gap-2.5 border-b border-border px-4 py-2.5">
+      <div className="flex min-h-[52px] items-center justify-between gap-2.5 border-b border-line py-2 pl-4 pr-2.5">
         <ProjectTile name={projectName} size="md" />
         <div className="min-w-0 flex-1">
           <Text weight="semibold" className="block truncate">
             {projectName}
           </Text>
-          <Text size="2xs" color="secondary" className="block truncate font-mono">
+          <Text size="2xs" color="secondary" className="block truncate font-mono text-[11px]">
             {folderPath}
           </Text>
         </div>
@@ -168,8 +168,8 @@ export function ProjectFilePanel({
 
       {showSnapshots && <SnapshotSection sessionId={sessionId} onOpenHistory={onOpenHistory} />}
 
-      <div className="flex-1 overflow-y-auto px-2 py-2">
-        <Text size="2xs" weight="semibold" color="secondary" className="block px-2 pb-1 pt-1 uppercase">
+      <div className="flex-1 overflow-y-auto px-3 py-3.5">
+        <Text size="2xs" weight="medium" color="secondary" className="block px-1 pb-1.5">
           Fichiers
         </Text>
         {error && (

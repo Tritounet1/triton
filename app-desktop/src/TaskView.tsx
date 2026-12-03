@@ -69,8 +69,8 @@ export function TaskView({ taskId, onBack }: TaskViewProps) {
   }
 
   return (
-    <div className="flex h-full flex-col px-6 py-6">
-      <div className="mb-4 flex items-center justify-between gap-3">
+    <div className="flex h-full flex-col gap-4 px-6 pb-6 pt-5">
+      <div className="flex flex-wrap items-center justify-between gap-3.5">
         <div className="flex min-w-0 items-center gap-3">
           <IconButton
             label="Retour"
@@ -79,16 +79,18 @@ export function TaskView({ taskId, onBack }: TaskViewProps) {
             size="sm"
             onClick={onBack}
           />
-          <TerminalIcon className="h-5 w-5 shrink-0 text-secondary" />
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-raised">
+            <TerminalIcon className="h-[19px] w-[19px] text-ink-secondary" />
+          </span>
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <Text size="lg" weight="semibold" className="truncate">
+            <div className="flex items-center gap-2.5">
+              <Text size="lg" weight="semibold" className="truncate text-xl tracking-tight">
                 {task?.name ?? taskId}
               </Text>
               {task && <Badge variant={statusVariant(task.status)} label={statusLabel(task.status)} />}
             </div>
             {task && (
-              <Text size="2xs" color="secondary" className="block truncate">
+              <Text size="2xs" color="secondary" className="block truncate font-mono text-xs">
                 {task.command} · {task.directory}
               </Text>
             )}
@@ -112,7 +114,7 @@ export function TaskView({ taskId, onBack }: TaskViewProps) {
       ) : (
         <div
           ref={logRef}
-          className="min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap rounded-lg bg-[#111318] p-4 font-mono text-xs text-[#d4d4d4]"
+          className="min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap rounded-xl bg-[#141518] px-4 py-3.5 font-mono text-[12.5px] leading-relaxed text-[#d4d6db]"
         >
           {task && task.logs.length > 0 ? task.logs : "(pas encore de sortie)"}
         </div>

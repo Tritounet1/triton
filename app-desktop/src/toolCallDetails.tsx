@@ -38,7 +38,7 @@ export function toolResultDetail(t: ToolCallLike, options: ToolResultDetailOptio
               }}
             />
           </div>
-          <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap text-xs">{t.result}</pre>
+          <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-lg border border-line bg-ground px-2.5 py-2 font-mono text-xs text-ink-secondary">{t.result}</pre>
         </div>
       );
     }
@@ -58,7 +58,7 @@ export function toolResultDetail(t: ToolCallLike, options: ToolResultDetailOptio
   const result =
     t.tool === "web_search" ? stripWebSearchSource(t.result) : t.result;
   return (
-    <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap text-xs">
+    <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-lg border border-line bg-ground px-2.5 py-2 font-mono text-xs text-ink-secondary">
       {result}
     </pre>
   );
@@ -72,7 +72,7 @@ export function multiAgentSubtaskDetail(t: ToolMsg): ReactNode {
   return (
     <div className="flex flex-col gap-2">
       {t.subtaskDescription && (
-        <p className="text-xs text-secondary">{t.subtaskDescription}</p>
+        <p className="text-xs text-ink-secondary">{t.subtaskDescription}</p>
       )}
       {calls.length > 0 && (
         <ChatToolCalls
@@ -92,7 +92,7 @@ export function multiAgentSubtaskDetail(t: ToolMsg): ReactNode {
         />
       )}
       {t.result && (
-        <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap text-xs">
+        <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-lg border border-line bg-ground px-2.5 py-2 font-mono text-xs text-ink-secondary">
           {t.result}
         </pre>
       )}

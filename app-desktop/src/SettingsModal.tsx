@@ -176,8 +176,8 @@ export function SettingsModal({
       aria-label="Paramètres"
     >
       <div className="flex h-[720px] max-h-[85dvh]">
-        <div className="flex w-60 shrink-0 flex-col overflow-y-auto border-r border-border bg-body p-4">
-          <h2 className="m-0 mb-3 px-2 text-lg font-semibold text-primary">Réglages</h2>
+        <div className="flex w-60 shrink-0 flex-col overflow-y-auto border-r border-line bg-ground px-3 py-[18px]">
+          <h2 className="m-0 mb-3.5 px-2 text-base font-semibold text-ink">Réglages</h2>
           <TextInput
             value={search}
             onChange={setSearch}
@@ -188,17 +188,17 @@ export function SettingsModal({
             startIcon={<SearchIcon className="h-4 w-4 text-secondary" />}
             className="mb-4"
           />
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-3.5">
             {GROUPS.map((group) => {
               const items = filtered.filter((c) => c.group === group);
               if (items.length === 0) return null;
               return (
-                <div key={group} className="flex flex-col gap-0.5">
+                <div key={group} className="flex flex-col gap-px">
                   <Text
                     size="2xs"
                     color="secondary"
-                    weight="semibold"
-                    className="mb-1 block px-2 uppercase tracking-wider"
+                    weight="medium"
+                    className="mb-1 block px-2.5"
                   >
                     {group}
                   </Text>
@@ -220,7 +220,7 @@ export function SettingsModal({
           </div>
         </div>
 
-        <div className="relative min-w-0 flex-1 overflow-y-auto px-8 py-7">
+        <div className="relative min-w-0 flex-1 overflow-y-auto bg-surface px-8 py-[26px]">
           <IconButton
             label="Fermer"
             icon={<XIcon />}

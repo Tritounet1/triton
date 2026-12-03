@@ -14,10 +14,10 @@ interface SubagentTask {
   created_at: string;
 }
 
-function statusBadgeVariant(status: SubagentTask["status"]): "success" | "error" | "neutral" {
+function statusBadgeVariant(status: SubagentTask["status"]): "success" | "error" | "blue" {
   if (status === "done") return "success";
   if (status === "error") return "error";
-  return "neutral";
+  return "blue";
 }
 
 function statusLabel(status: SubagentTask["status"]): string {

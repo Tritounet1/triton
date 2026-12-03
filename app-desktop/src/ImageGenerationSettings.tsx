@@ -82,10 +82,10 @@ export function ImageGenerationSettings({ onModelChanged }: { onModelChanged: ()
     <div className="pr-8">
       <div className="mb-6">
         <div className="mb-2 flex items-center gap-2">
-          <div className="rounded-lg bg-accent-muted p-2 text-accent">
+          <div className="rounded-lg bg-raised p-2 text-ink-secondary">
             <ImageIcon className="h-5 w-5" />
           </div>
-          <Text size="lg" weight="semibold">Génération d’images</Text>
+          <Text size="lg" weight="semibold" className="text-[20px] tracking-[-0.01em]">Génération d’images</Text>
         </div>
         <Text size="sm" color="secondary">
           Ce modèle est utilisé par défaut quand tu passes le compositeur en mode image.
@@ -119,7 +119,7 @@ export function ImageGenerationSettings({ onModelChanged }: { onModelChanged: ()
               <div
                 key={model.id}
                 className={`flex items-center gap-3 rounded-xl border p-3 transition-colors ${
-                  selected ? "border-accent bg-accent-muted" : "border-border bg-surface hover:bg-surface-raised"
+                  selected ? "border-ink bg-surface" : "border-line bg-surface hover:bg-surface-raised"
                 }`}
               >
                 <Avatar name={avatar.name} src={avatar.logo} size="md" />

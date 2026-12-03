@@ -99,10 +99,10 @@ export function FormaSettings() {
     <div>
       <div className="mb-4 flex items-start justify-between gap-4 pr-8">
         <div>
-          <Text size="lg" weight="semibold" className="mb-1 block">
+          <Text size="lg" weight="semibold" className="text-[20px] tracking-[-0.01em] mb-1 block">
             Forma
           </Text>
-          <Text size="sm" color="secondary" className="block max-w-xl">
+          <Text size="sm" color="secondary" className="block max-w-[560px]">
             Moteur 3D utilisé par l’agent pour modéliser des scènes. Installe une nouvelle version
             puis active-la : les sessions en cours sont rejouées sans redémarrage.
           </Text>
@@ -122,7 +122,7 @@ export function FormaSettings() {
       </div>
 
       {versions && (
-        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl bg-accent-muted px-4 py-3">
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl bg-raised px-4 py-3">
           <div className="shrink-0 text-accent">
             <CubeIcon className="h-4 w-4" />
           </div>
@@ -153,7 +153,7 @@ export function FormaSettings() {
       {loading && (
         <div className="flex flex-col gap-3" role="status" aria-label="Chargement des versions de Forma">
           {[0, 1, 2].map((item) => (
-            <div key={item} className="h-20 animate-pulse rounded-2xl border border-border bg-muted" />
+            <div key={item} className="h-20 animate-pulse rounded-xl border border-line bg-muted" />
           ))}
         </div>
       )}
@@ -172,8 +172,8 @@ export function FormaSettings() {
               <section
                 key={entry.version}
                 data-testid={`forma-version-${entry.version}`}
-                className={`rounded-2xl border bg-surface px-4 py-3.5 ${
-                  entry.active ? "border-accent" : "border-border"
+                className={`rounded-xl border bg-surface px-4 py-3.5 ${
+                  entry.active ? "border-ink" : "border-line"
                 }`}
               >
                 <div className="flex items-start justify-between gap-3">

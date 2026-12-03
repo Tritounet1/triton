@@ -8,7 +8,7 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useState } from "react";
 import { fileKind, type OpenFile } from "./fileViewer";
-import { HtmlFileIcon, ImageIcon, MarkdownFileIcon, PdfFileIcon, XIcon } from "./icons";
+import { DownloadIcon, HtmlFileIcon, ImageIcon, MarkdownFileIcon, PdfFileIcon, XIcon } from "./icons";
 
 import { API_BASE } from "./api";
 
@@ -81,15 +81,15 @@ export function FileViewerPanel({ file, onClose }: FileViewerPanelProps) {
     );
 
   return (
-    <div className="flex h-full w-[46rem] shrink-0 flex-col border-l border-border">
-      <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-        <div className="flex min-w-0 items-center gap-2">
+    <div className="flex h-full w-[46rem] shrink-0 flex-col border-l border-line bg-surface">
+      <div className="flex min-h-[52px] flex-wrap items-center justify-between gap-2.5 border-b border-line py-2 pl-4 pr-3">
+        <div className="flex min-w-0 items-center gap-2.5 text-ink-secondary">
           {icon}
-          <Text weight="semibold" className="block truncate">
+          <Text weight="semibold" className="block truncate font-mono text-[13px] text-primary">
             {file.name}
           </Text>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
           {kind !== "pdf" && (
             <SegmentedControl
               value={mode}
@@ -106,8 +106,9 @@ export function FileViewerPanel({ file, onClose }: FileViewerPanelProps) {
           <a
             href={fileUrl}
             download={file.name}
-            className="rounded-md px-2 py-1 text-xs text-secondary hover:bg-surface-hover hover:text-primary"
+            className="flex h-[30px] items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-ink-secondary hover:bg-overlay-hover hover:text-primary"
           >
+            <DownloadIcon className="h-3.5 w-3.5" />
             Télécharger
           </a>
           <IconButton
@@ -130,8 +131,8 @@ export function FileViewerPanel({ file, onClose }: FileViewerPanelProps) {
         )}
 
         {kind === "image" && (
-          <div className="flex h-full items-center justify-center overflow-auto bg-surface-subtle p-4">
-            <img src={fileUrl} alt={file.name} className="max-h-full max-w-full rounded-md shadow-sm" />
+          <div className="flex h-full items-center justify-center overflow-auto bg-raised p-4">
+            <img src={fileUrl} alt={file.name} className="max-h-full max-w-full rounded-lg shadow-sm" />
           </div>
         )}
 
@@ -153,21 +154,21 @@ export function FileViewerPanel({ file, onClose }: FileViewerPanelProps) {
           !error &&
           content !== null &&
           (mode === "code" ? (
-            <pre className="h-full overflow-auto whitespace-pre-wrap px-4 py-3 font-mono text-xs">
+            <pre className="h-full overflow-auto whitespace-pre-wrap px-5 py-4 font-mono text-xs leading-relaxed">
               {content}
             </pre>
           ) : kind === "markdown" ? (
-            <div className="h-full overflow-auto px-4 py-3">
+            <div className="h-full overflow-auto px-9 py-7">
               <Markdown>{content}</Markdown>
             </div>
           ) : kind === "csv" ? (
-            <div className="h-full overflow-auto p-3">
-              <table className="w-full border-collapse text-left text-xs">
+            <div className="h-full overflow-auto p-4">
+              <table className="w-full border-collapse overflow-hidden rounded-xl text-left text-xs">
                 <tbody>
                   {parseCsv(content).map((row, rowIndex) => (
-                    <tr key={rowIndex} className={rowIndex === 0 ? "bg-surface-subtle font-semibold" : "border-t border-border"}>
+                    <tr key={rowIndex} className={rowIndex === 0 ? "bg-ground font-medium text-ink-secondary" : "border-t border-line"}>
                       {row.map((cell, cellIndex) => (
-                        <td key={cellIndex} className="max-w-72 truncate px-2 py-1.5">{cell}</td>
+                        <td key={cellIndex} className="max-w-72 truncate px-2.5 py-2">{cell}</td>
                       ))}
                     </tr>
                   ))}

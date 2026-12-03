@@ -555,9 +555,9 @@ function App() {
                 {...attachments.dropZoneHandlers}
               >
                 {attachments.isDragging && (
-                  <div className="pointer-events-none absolute inset-2 z-50 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-accent bg-surface/90">
-                    <FileIcon className="h-8 w-8 text-accent" />
-                    <Text weight="medium" className="text-accent">
+                  <div className="pointer-events-none absolute inset-2 z-50 flex flex-col items-center justify-center gap-2 rounded-[14px] border-2 border-dashed border-brand bg-surface/90">
+                    <FileIcon className="h-8 w-8 text-brand-text" />
+                    <Text weight="medium" className="text-brand-text">
                       Déposer pour joindre
                     </Text>
                   </div>

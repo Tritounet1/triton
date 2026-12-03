@@ -230,7 +230,7 @@ export function ModelSettings({ onModelChanged }: ModelSettingsProps) {
       align: "end",
       renderCell: (m) =>
         m.id === currentModel ? (
-          <div className="flex items-center justify-end gap-1.5 rounded-md bg-accent-muted px-3 py-1.5">
+          <div className="flex items-center justify-end gap-1.5 rounded-md bg-raised px-3 py-1.5">
             <CheckIcon className="h-3.5 w-3.5 text-accent" />
             <Text size="sm" weight="medium" className="text-accent">
               Actuel
@@ -256,17 +256,17 @@ export function ModelSettings({ onModelChanged }: ModelSettingsProps) {
   return (
     <div>
       <div className="mb-4 pr-8">
-        <Text size="lg" weight="semibold" className="mb-1 block">
+        <Text size="lg" weight="semibold" className="text-[20px] tracking-[-0.01em] mb-1 block">
           Modèle
         </Text>
-        <Text size="sm" color="secondary" className="block max-w-xl">
+        <Text size="sm" color="secondary" className="block max-w-[560px]">
           Choisis le modèle principal de Triton. Les prix sont indiqués par million de tokens et
           seuls les modèles avec outils peuvent être utilisés dans la boucle agentique.
         </Text>
       </div>
 
       {currentModel && selectedFamily && (
-        <section className="mb-4 flex items-center gap-3 rounded-2xl border border-accent bg-accent-muted px-4 py-3">
+        <section className="mb-4 flex items-center gap-3 rounded-xl border border-line bg-raised px-4 py-3">
           <Avatar name={selectedFamily.label} src={selectedFamily.logo} size="lg" tooltip={false} />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -307,7 +307,7 @@ export function ModelSettings({ onModelChanged }: ModelSettingsProps) {
       {!error && loading && (
         <div className="flex flex-col gap-3" role="status" aria-label="Chargement des modèles">
           {[0, 1, 2, 3].map((item) => (
-            <div key={item} className="h-14 animate-pulse rounded-2xl border border-border bg-muted" />
+            <div key={item} className="h-14 animate-pulse rounded-xl border border-line bg-muted" />
           ))}
         </div>
       )}
@@ -322,12 +322,12 @@ export function ModelSettings({ onModelChanged }: ModelSettingsProps) {
             const info = familyInfo(key);
             const isCollapsed = !isSearching && !expandedFamilies.has(key);
             return (
-              <section key={key} className="overflow-hidden rounded-2xl border border-border bg-surface transition-colors hover:border-accent">
+              <section key={key} className="overflow-hidden rounded-xl border border-line bg-surface transition-colors hover:border-line-strong">
                 <button
                   onClick={() => { toggleFamily(key); }}
-                  className="flex w-full items-center gap-3 px-4 py-3.5 text-left hover:bg-muted"
+                  className="flex w-full items-center gap-3 px-4 py-3.5 text-left hover:bg-overlay-hover"
                 >
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent-muted">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-raised">
                     <Avatar name={info.label} src={info.logo} size="md" tooltip={false} />
                   </div>
                   <Text weight="medium" className="flex-1">

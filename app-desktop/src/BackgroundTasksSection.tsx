@@ -47,18 +47,18 @@ export function BackgroundTasksSection({
   if (tasks.length === 0) return null;
 
   return (
-    <div className="border-b border-border px-2 py-2">
-      <Text size="2xs" weight="semibold" color="secondary" className="block px-2 pb-1 uppercase">
+    <div className="flex flex-col gap-1.5 px-3 pt-3.5">
+      <Text size="2xs" weight="medium" color="secondary" className="block px-1">
         Tâches en arrière-plan
       </Text>
       {tasks.map((t) => (
         <div
           key={t.id}
-          className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 hover:bg-muted"
+          className="flex cursor-pointer items-center gap-2.5 rounded-[10px] border border-line bg-surface px-2.5 py-2 hover:border-line-strong hover:bg-overlay-hover"
           onClick={() => { onOpen(t.id); }}
         >
-          <TerminalIcon className="h-4 w-4 shrink-0 text-secondary" />
-          <Text size="sm" className="min-w-0 flex-1 truncate">
+          <TerminalIcon className="h-4 w-4 shrink-0 text-ink-secondary" />
+          <Text size="sm" className="min-w-0 flex-1 truncate font-mono text-xs">
             {t.name}
           </Text>
           <Badge variant={statusVariant(t.status)} label={statusLabel(t.status)} />

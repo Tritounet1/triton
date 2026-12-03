@@ -48,6 +48,7 @@ export function AppSidebar({
 
   return (
     <SideNav
+      className="border-r border-line"
       header={sidebarHeader.header}
       topContent={sidebarHeader.topContent}
       footer={

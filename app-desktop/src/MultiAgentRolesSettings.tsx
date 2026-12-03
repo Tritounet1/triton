@@ -154,26 +154,26 @@ export function MultiAgentRolesSettings() {
     <div>
       <div className="mb-4 flex items-start justify-between gap-4 pr-8">
         <div>
-          <Text size="lg" weight="semibold" className="mb-1 block">
+          <Text size="lg" weight="semibold" className="text-[20px] tracking-[-0.01em] mb-1 block">
             Rôles multi-agent
           </Text>
-          <Text size="sm" color="secondary" className="block max-w-xl">
+          <Text size="sm" color="secondary" className="block max-w-[560px]">
             Définis les spécialités disponibles pour le planificateur et le nombre maximum de
             sous-tâches qu'un run peut lancer.
           </Text>
         </div>
         {!loading && roles.length > 0 && (
           <Badge
-            variant="blue"
+            variant="neutral"
             label={`${roles.length} rôle${roles.length > 1 ? "s" : ""}`}
             className="shrink-0"
           />
         )}
       </div>
 
-      <div className="mb-4 flex flex-col gap-3 rounded-xl bg-accent-muted px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mb-4 flex flex-col gap-3 rounded-xl bg-raised px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-3">
-          <div className="mt-0.5 shrink-0 text-accent">
+          <div className="mt-0.5 shrink-0 text-ink-secondary">
             <NetworkIcon className="h-4 w-4" />
           </div>
           <Text size="2xs" color="secondary">
@@ -204,16 +204,16 @@ export function MultiAgentRolesSettings() {
       {loading && (
         <div className="flex flex-col gap-3" role="status" aria-label="Chargement des rôles">
           {[0, 1, 2].map((item) => (
-            <div key={item} className="h-24 animate-pulse rounded-2xl border border-border bg-muted" />
+            <div key={item} className="h-24 animate-pulse rounded-xl border border-line bg-muted" />
           ))}
         </div>
       )}
 
       {!loading && (
         <>
-          <section className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-4 py-3.5 transition-colors hover:border-accent">
+          <section className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3.5 transition-colors hover:border-line-strong">
             <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-muted text-accent">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-raised text-ink-secondary">
                 <NetworkIcon className="h-5 w-5" />
               </div>
               <div>
@@ -248,9 +248,9 @@ export function MultiAgentRolesSettings() {
 
           <div className="mb-3 flex flex-col gap-3">
             {roles.map((role) => (
-              <section key={role.id} className="overflow-hidden rounded-2xl border border-border bg-surface transition-colors hover:border-accent">
+              <section key={role.id} className="overflow-hidden rounded-xl border border-line bg-surface transition-colors hover:border-line-strong">
                 <div className="flex items-center gap-3 px-4 py-3.5">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-muted text-accent">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-raised text-ink-secondary">
                     <NetworkIcon className="h-5 w-5" />
                   </div>
                   <div className="min-w-0 flex-1">
@@ -286,7 +286,7 @@ export function MultiAgentRolesSettings() {
                   </div>
                 </div>
                 {editingId === role.id && (
-                  <div className="flex flex-col gap-3 border-t border-border bg-muted px-4 py-4">
+                  <div className="flex flex-col gap-3 border-t border-line bg-muted px-4 py-4">
                     <RoleEditForm draft={draft} setDraft={setDraft} />
                     <div className="flex justify-end gap-2">
                       <Button label="Annuler" variant="ghost" size="sm" onClick={() => { setEditingId(null); }} />
@@ -298,9 +298,9 @@ export function MultiAgentRolesSettings() {
             ))}
 
             {editingId === "__new__" && (
-              <section className="overflow-hidden rounded-2xl border border-accent bg-surface">
-                <div className="flex items-center gap-3 border-b border-border bg-accent-muted px-4 py-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-accent">
+              <section className="overflow-hidden rounded-xl border border-ink bg-surface">
+                <div className="flex items-center gap-3 border-b border-line bg-ground px-4 py-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface text-ink-secondary">
                     <PlusIcon className="h-5 w-5" />
                   </div>
                   <div>

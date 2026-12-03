@@ -28,7 +28,7 @@ export function SidebarHeader({
       <SideNavHeading
         heading="Triton"
         subheading={isWebDeployment ? "Instance web" : "Application locale"}
-        icon={<Avatar src="/default-logo.png" name="Triton" size="lg" />}
+        icon={<Avatar src="/default-logo.png" name="Triton" size={32} />}
         headerEndContent={
           !usesMacTitlebarOverlay && (
             <IconButton
@@ -43,24 +43,24 @@ export function SidebarHeader({
       />
     ),
     topContent: (
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1 pb-1">
         <button
           type="button"
           onClick={onNewConversation}
-          className="flex h-10 w-full items-center gap-2.5 rounded-[10px] bg-accent-bg px-3 text-sm font-medium text-on-accent transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          className="flex h-9 w-full items-center gap-2 rounded-[9px] bg-ink px-3 text-sm font-medium text-surface transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
         >
           <PlusIcon className="h-4 w-4" />
           <span className="flex-1 text-left">Nouvelle conversation</span>
-          <kbd className="triton-kbd border-none">{SHORTCUT_PREFIX}N</kbd>
+          <kbd className="triton-kbd border-none px-0 opacity-70">{SHORTCUT_PREFIX}N</kbd>
         </button>
         <button
           type="button"
           onClick={onSearch}
-          className="flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-sm text-primary transition-colors hover:bg-overlay-hover focus-visible:outline-2 focus-visible:outline-brand"
+          className="mt-1 flex h-[34px] w-full items-center gap-2 rounded-[9px] px-3 text-sm text-ink transition-colors hover:bg-overlay-hover focus-visible:outline-2 focus-visible:outline-brand"
         >
-          <SearchIcon className="h-4 w-4 text-secondary" />
+          <SearchIcon className="h-4 w-4 text-ink-secondary" />
           <span className="flex-1 text-left">Rechercher</span>
-          <kbd className="triton-kbd border-none text-secondary">{SHORTCUT_PREFIX}K</kbd>
+          <kbd className="triton-kbd border-none px-0 text-ink-tertiary opacity-100">{SHORTCUT_PREFIX}K</kbd>
         </button>
       </div>
     ),
