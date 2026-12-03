@@ -633,3 +633,31 @@ def test_workspace_runner_maintenance_purges_expired_snapshots(monkeypatch, tmp_
 
     assert result.json()["expired_snapshots_removed"] == 1
     assert not (tmp_path / ".snapshots" / "project-a" / "session-1_1").exists()
+
+
+def test_workspace_runner_rejects_a_wrong_token(monkeypatch, tmp_path):
+    monkeypatch.setattr(workspace_runner, "WORKSPACES_DIR", tmp_path)
+    monkeypatch.setattr(workspace_runner, "WORKSPACE_TOKEN", "workspace-token")
+
+    with TestClient(workspace_runner.app) as client:
+        response = client.post(
+            "/workspaces",
+            json={"workspace_id": "project-a"},
+            headers={"X-Triton-Workspace-Token": "workspace-tokem"},
+        )
+
+    assert response.status_code == 401
+
+
+def test_workspace_runner_rejects_everything_without_a_configured_token(monkeypatch, tmp_path):
+    monkeypatch.setattr(workspace_runner, "WORKSPACES_DIR", tmp_path)
+    monkeypatch.setattr(workspace_runner, "WORKSPACE_TOKEN", "")
+
+    with TestClient(workspace_runner.app) as client:
+        response = client.post(
+            "/workspaces",
+            json={"workspace_id": "project-a"},
+            headers={"X-Triton-Workspace-Token": ""},
+        )
+
+    assert response.status_code == 401
