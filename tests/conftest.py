@@ -24,13 +24,16 @@ import subprocess
 import pytest
 
 from triton import mcp_client
-from triton.storage import logs, sessions, settings
+from triton.storage import logs, sessions, settings, telemetry
 
 
 @pytest.fixture(autouse=True)
 def _isolate_logs(tmp_path, monkeypatch):
     logs_file = tmp_path / "events.jsonl"
     monkeypatch.setattr(logs, "LOGS_FILE", logs_file)
+    monkeypatch.setattr(telemetry, "DB_FILE", tmp_path / "telemetry.db")
+    yield
+    telemetry.close()
 
 
 @pytest.fixture(autouse=True)

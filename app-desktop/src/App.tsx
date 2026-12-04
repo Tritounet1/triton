@@ -43,6 +43,7 @@ import { ModelComparisonModal } from "./ModelComparisonModal";
 import { NewProjectModal } from "./NewProjectModal";
 import { notifyIfBackground } from "./notifications";
 import { SearchPage } from "./SearchPage";
+import { TelemetryPage } from "./TelemetryPage";
 import { SettingsModal } from "./SettingsModal";
 import { routeSlashCommand } from "./slashCommandRouter";
 import {
@@ -102,8 +103,9 @@ function App() {
   const [editingTurnIndex, setEditingTurnIndex] = useState<number | null>(null);
   const [editingText, setEditingText] = useState("");
   const [view, setView] = useState<
-    "chat" | "task" | "search" | "snapshot_history"
+    "chat" | "task" | "search" | "snapshot_history" | "telemetry"
   >("chat");
+  const [journalSessionId, setJournalSessionId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const [formaScene, setFormaScene] = useState<OpenFormaScene | null>(null);
@@ -496,6 +498,11 @@ function App() {
       onSearch={() => {
         setView("search");
       }}
+      onOpenJournal={() => {
+        setJournalSessionId(null);
+        setView("telemetry");
+      }}
+      isJournalOpen={view === "telemetry"}
       themeMode={layout.themeMode}
       onToggleTheme={layout.toggleTheme}
       onOpenSettings={() => {
@@ -569,6 +576,16 @@ function App() {
                 }}
               />
             )}
+            {view === "telemetry" && (
+              <TelemetryPage
+                key={journalSessionId ?? "journal"}
+                focusSessionId={journalSessionId}
+                onBack={() => {
+                  setView("chat");
+                }}
+                onOpenSession={sessionsApi.switchSession}
+              />
+            )}
             {view === "snapshot_history" && sessionId && (
               <SnapshotHistoryView
                 key={sessionId}
@@ -604,6 +621,14 @@ function App() {
                   yoloEnabled={models.yoloEnabled}
                   isPanelOpen={layout.isSidePanelOpen}
                   onTogglePanel={layout.toggleSidePanel}
+                  onOpenJournal={
+                    sessionId
+                      ? () => {
+                          setJournalSessionId(sessionId);
+                          setView("telemetry");
+                        }
+                      : undefined
+                  }
                   onOpenFormaScene={
                     formaEnabled && sessionId && latestScene
                       ? () => {

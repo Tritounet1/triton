@@ -33,6 +33,7 @@ from triton.api import (
     settings,
     snapshots,
     state,
+    telemetry,
     web,
 )
 from triton.api.scheduler import _scheduled_tasks_poll_loop, _scheduler_stop_event
@@ -69,6 +70,7 @@ logging.getLogger("uvicorn.access").addFilter(_QuietPollingEndpoints())
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    telemetry.on_startup(state.DEPLOYMENT_PROFILE.value)
     if state.DEPLOYMENT_PROFILE is DeploymentProfile.DESKTOP:
         mcp_client.manager.connect_all_enabled()
     if state.FORMA_CONFIG is not None:
@@ -201,6 +203,10 @@ OPENAPI_TAGS = [
     {"name": "Models", "description": "The OpenRouter model catalog."},
     {"name": "Images", "description": "Image generation and its OpenRouter model catalog."},
     {"name": "Logs", "description": "Raw event log (model/tool calls) for observability."},
+    {
+        "name": "Telemetry",
+        "description": "Request, turn, model and tool traces behind the Journal page.",
+    },
     {"name": "Health", "description": "Liveness check."},
 ]
 
@@ -333,7 +339,10 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
         allow_credentials=True,
+        expose_headers=["x-request-id"],
     )
+    app.add_middleware(telemetry.TelemetryMiddleware)
+    telemetry.install_log_handler()
     app.include_router(models.router)
     app.include_router(web.router)
     app.include_router(auth.router)
@@ -352,5 +361,6 @@ def create_app() -> FastAPI:
     app.include_router(agents.router)
     app.include_router(background_tasks.router)
     app.include_router(logs.router)
+    app.include_router(telemetry.router)
     app.include_router(web.fallback_router)
     return app

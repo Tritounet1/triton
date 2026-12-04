@@ -82,7 +82,7 @@ def test_truncate_before_turn_rejects_an_out_of_range_turn_index(turn_index):
 def test_edit_turn_index_truncates_before_resending(client, monkeypatch):
     captured: list[list[ChatCompletionMessageParam]] = []
 
-    def fake_run_chat_stream(session_path, messages, first_message=None):
+    def fake_run_chat_stream(session_path, messages, first_message=None, **_kwargs):
         captured.append(messages)
         yield "event: session\ndata: {}\n\n"
 
@@ -120,7 +120,7 @@ def test_regenerate_resends_the_same_turn_unchanged(client, monkeypatch):
     way edit does)."""
     captured: list[list[ChatCompletionMessageParam]] = []
 
-    def fake_run_chat_stream(session_path, messages, first_message=None):
+    def fake_run_chat_stream(session_path, messages, first_message=None, **_kwargs):
         captured.append(messages)
         yield "event: session\ndata: {}\n\n"
 
@@ -156,7 +156,7 @@ def test_edit_turn_index_out_of_range_returns_400(client, monkeypatch):
 def test_omitted_edit_turn_index_behaves_like_a_normal_new_message(client, monkeypatch):
     captured: list[list[ChatCompletionMessageParam]] = []
 
-    def fake_run_chat_stream(session_path, messages, first_message=None):
+    def fake_run_chat_stream(session_path, messages, first_message=None, **_kwargs):
         captured.append(messages)
         yield "event: session\ndata: {}\n\n"
 

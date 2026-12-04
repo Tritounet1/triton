@@ -110,7 +110,9 @@ def test_image_generation_rejects_a_pdf_reference(client, monkeypatch):
 
 
 def _fake_chat_stream(captured: dict[str, object]):
-    def fake_run_chat_stream(session_path, messages, first_message=None, model_override=None):
+    def fake_run_chat_stream(
+        session_path, messages, first_message=None, model_override=None, **_kwargs
+    ):
         captured["model"] = model_override
         captured["session_id"] = session_path.stem
         yield "event: session\ndata: {}\n\n"

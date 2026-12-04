@@ -1,5 +1,6 @@
 import json
 import time
+import traceback
 import uuid
 from collections.abc import Callable, Generator, Iterator
 from dataclasses import dataclass
@@ -17,6 +18,7 @@ from triton.llm.chat_loop import (
     MAX_ITERATIONS,
     MAX_TOOL_PREVIEWS,
     compress_history_if_needed,
+    estimate_size,
     is_tool_preview,
     limit_tool_previews,
     timed_stream_chat,
@@ -24,6 +26,8 @@ from triton.llm.chat_loop import (
     tool_preview_message,
     with_system_extras,
 )
+from triton.llm.pricing import estimate_cost
+from triton.storage import telemetry
 from triton.storage.logs import log_event
 from triton.storage.projects import Project
 from triton.storage.sessions import allow_always, is_yolo_enabled, load_always_allowed
@@ -167,6 +171,11 @@ def is_tool_error(result: str) -> bool:
     )
 
 
+def _trace_str(trace: dict[str, object], key: str) -> str | None:
+    value = trace.get(key)
+    return value if isinstance(value, str) else None
+
+
 def turn_index_of(messages: list[ChatCompletionMessageParam]) -> int:
     """Which turn `messages` is currently on (the nth "user" message,
     1-based) - the write-tool safety net's snapshot key
@@ -204,11 +213,28 @@ def execute_tool_call(
     turn_index: int,
     model: str,
     force_yolo: bool = False,
+    trace: dict[str, object] | None = None,
 ) -> Generator[AgentEvent, None, ToolCallOutcome]:
     wrote = False
     name = tool_call.function.name
     duration = 0.0
     args: dict[str, object] = {}
+    started_at = time.time()
+    approval_wait = 0.0
+    approval: str | None = None
+    trace = trace or {}
+    telemetry_id = telemetry.record(
+        "tool_call",
+        in_progress=True,
+        started_at=started_at,
+        name=name,
+        status="running",
+        session_id=session_id,
+        turn_id=_trace_str(trace, "turn_id"),
+        request_id=_trace_str(trace, "request_id"),
+        project_id=_trace_str(trace, "project_id"),
+        data={"iteration": trace.get("iteration"), "tool_call_id": tool_call.id, "model": model},
+    )
 
     try:
         try:
@@ -271,7 +297,10 @@ def execute_tool_call(
 
                 yield ConfirmationRequired(confirmation_id, name, args)
 
+                wait_start = time.perf_counter()
                 decision = pending.wait()
+                approval_wait = time.perf_counter() - wait_start
+                approval = "approved" if decision is not None and decision.approved else "denied"
 
                 if decision is not None and decision.approved:
                     if decision.remember:
@@ -297,6 +326,7 @@ def execute_tool_call(
 
     yield ToolCallFinished(name, args, result, model, duration)
 
+    failed = is_tool_error(result)
     log_event(
         type="tool_call",
         tool=name,
@@ -304,9 +334,184 @@ def execute_tool_call(
         result_preview=result[:300],
         result_chars=len(result),
         duration_seconds=round(duration, 3),
+        session_id=session_id,
+        started_at=started_at,
+        level="warning" if failed else "info",
+        status="error" if failed else "ok",
+        message=result[:300] if failed else None,
+        tool_call_id=tool_call.id,
+        model=model,
+        approval=approval,
+        approval_wait_seconds=round(approval_wait, 3) if approval else None,
+        total_seconds=round(time.time() - started_at, 3),
+        wrote=wrote,
+        turn_id=trace.get("turn_id"),
+        request_id=trace.get("request_id"),
+        iteration=trace.get("iteration"),
+        project_id=trace.get("project_id"),
+        telemetry_id=telemetry_id,
+        request_payload={"arguments": tool_call.function.arguments, "args": args},
+        response_payload={"result": result},
     )
 
     return ToolCallOutcome(result, wrote)
+
+
+def _last_user_text(messages: list[ChatCompletionMessageParam]) -> str:
+    for message in reversed(messages):
+        if message.get("role") != "user" or is_tool_preview(message):
+            continue
+        content = message.get("content")
+        if isinstance(content, str):
+            return content
+        if isinstance(content, list):
+            return " ".join(
+                str(part.get("text", ""))
+                for part in content
+                if isinstance(part, dict) and part.get("type") == "text"
+            )
+        return ""
+    return ""
+
+
+class TurnRecorder:
+    def __init__(
+        self,
+        *,
+        session_id: str,
+        project_id: str | None,
+        trace: dict[str, object],
+        model: str,
+        messages: list[ChatCompletionMessageParam],
+    ) -> None:
+        self.session_id = session_id
+        self.project_id = project_id
+        self.turn_id = _trace_str(trace, "turn_id")
+        self.request_id = _trace_str(trace, "request_id")
+        self.model_calls = 0
+        self.tool_calls = 0
+        self.tool_errors = 0
+        self.prompt_tokens = 0
+        self.completion_tokens = 0
+        self.reasoning_tokens = 0
+        self.cost = 0.0
+        self.infos = 0
+        self.error: str | None = None
+        self.final: ChatResult | None = None
+        self.models: list[str] = []
+        self.finished = False
+        user_text = _last_user_text(messages)
+        self.event_id = telemetry.record(
+            "turn",
+            in_progress=True,
+            name=model,
+            status="running",
+            session_id=session_id,
+            turn_id=self.turn_id,
+            request_id=self.request_id,
+            project_id=project_id,
+            message=user_text[:300] or None,
+            data={
+                "model": model,
+                "turn_index": turn_index_of(messages),
+                "message_count": len(messages),
+                "context_chars": estimate_size(messages),
+                "user_chars": len(user_text),
+            },
+            request_payload={"user_message": user_text},
+        )
+
+    def _record(self, kind: str, level: str, message: str, **data: object) -> None:
+        telemetry.record(
+            kind,
+            level=level,
+            session_id=self.session_id,
+            turn_id=self.turn_id,
+            request_id=self.request_id,
+            project_id=self.project_id,
+            message=message,
+            data=data,
+        )
+
+    def observe(self, event: AgentEvent) -> None:
+        match event:
+            case ModelReplied(reply=reply):
+                self.model_calls += 1
+                self.prompt_tokens += reply.prompt_tokens
+                self.completion_tokens += reply.completion_tokens
+                self.reasoning_tokens += reply.reasoning_tokens
+                cost = reply.provider_cost
+                if cost is None:
+                    cost = estimate_cost(reply.model, reply.prompt_tokens, reply.completion_tokens)
+                self.cost += cost or 0.0
+                if reply.model not in self.models:
+                    self.models.append(reply.model)
+            case ToolCallFinished(result=result):
+                self.tool_calls += 1
+                if is_tool_error(result):
+                    self.tool_errors += 1
+            case Info(message=message):
+                self.infos += 1
+                level = "warning" if "cut off" in message or "empty response" in message else "info"
+                self._record("info", level, message)
+            case ConfirmationRequired(tool=tool):
+                self._record("confirmation", "info", f"accord demandé pour {tool}", tool=tool)
+            case LoopError(message=message):
+                self.error = message
+                self._record("loop_error", "error", message)
+            case Done(reply=reply):
+                self.final = reply
+            case _:
+                pass
+
+    def _summary(self) -> dict[str, object]:
+        return {
+            "model_calls": self.model_calls,
+            "tool_calls": self.tool_calls,
+            "tool_errors": self.tool_errors,
+            "prompt_tokens": self.prompt_tokens,
+            "completion_tokens": self.completion_tokens,
+            "reasoning_tokens": self.reasoning_tokens,
+            "total_tokens": self.prompt_tokens + self.completion_tokens,
+            "cost_usd": round(self.cost, 6),
+            "models": self.models,
+            "infos": self.infos,
+            "error": self.error,
+            "reply_chars": len(self.final.content or "") if self.final else 0,
+        }
+
+    def finish(self, outcome: str | None = None) -> None:
+        if self.finished:
+            return
+        self.finished = True
+        if outcome is None:
+            outcome = "error" if self.error else "done" if self.final else "cancelled"
+        level = {"done": "info", "error": "error", "exception": "error"}.get(outcome, "warning")
+        telemetry.finish(
+            self.event_id,
+            level=level,
+            name=self.models[-1] if self.models else None,
+            status=outcome,
+            data=self._summary(),
+            response_payload={"reply": self.final.content if self.final else None},
+        )
+
+    def fail(self, exc: Exception) -> None:
+        trace_text = traceback.format_exc()
+        self.error = f"{type(exc).__name__}: {exc}"
+        telemetry.record(
+            "exception",
+            level="error",
+            name=type(exc).__name__,
+            status="exception",
+            session_id=self.session_id,
+            turn_id=self.turn_id,
+            request_id=self.request_id,
+            project_id=self.project_id,
+            message=self.error,
+            data={"where": "agent_loop", "traceback": trace_text},
+        )
+        self.finish("exception")
 
 
 def run_agent_loop(
@@ -327,6 +532,69 @@ def run_agent_loop(
     on_loop_exit: Callable[[], None] | None = None,
     system_extras: Callable[[], str | None] | None = None,
     accepts_images: Callable[[str], bool] | None = None,
+    turn_id: str | None = None,
+    request_id: str | None = None,
+) -> Iterator[AgentEvent]:
+    trace: dict[str, object] = {
+        "turn_id": turn_id or uuid.uuid4().hex,
+        "request_id": request_id,
+        "project_id": project_id,
+    }
+    recorder = TurnRecorder(
+        session_id=session_id,
+        project_id=project_id,
+        trace=trace,
+        model=model or get_model(),
+        messages=messages,
+    )
+    try:
+        for event in _agent_loop(
+            messages,
+            session_id=session_id,
+            project_id=project_id,
+            runtime=runtime,
+            confirmer=confirmer,
+            persist=persist,
+            compress=compress,
+            model=model,
+            force_yolo=force_yolo,
+            is_cancelled=is_cancelled,
+            on_loop_exit=on_loop_exit,
+            system_extras=system_extras,
+            accepts_images=accepts_images,
+            trace=trace,
+        ):
+            recorder.observe(event)
+            yield event
+    except GeneratorExit:
+        recorder.finish("disconnected")
+        raise
+    except Exception as exc:
+        recorder.fail(exc)
+        yield LoopError(f"erreur interne de Triton ({type(exc).__name__}) : {exc}")
+    else:
+        recorder.finish()
+
+
+def _agent_loop(
+    messages: list[ChatCompletionMessageParam],
+    *,
+    session_id: str,
+    project_id: str | None,
+    runtime: ToolRuntime,
+    confirmer: Confirmer,
+    persist: Callable[[list[ChatCompletionMessageParam]], None],
+    compress: Callable[
+        [list[ChatCompletionMessageParam]],
+        tuple[list[ChatCompletionMessageParam], str | None],
+    ],
+    model: str | None,
+    force_yolo: bool,
+    is_cancelled: Callable[[], bool] | None,
+    on_loop_exit: Callable[[], None] | None,
+    system_extras: Callable[[], str | None] | None,
+    accepts_images: Callable[[str], bool] | None,
+    trace: dict[str, object],
 ) -> Iterator[AgentEvent]:
     def images_accepted(model_id: str) -> bool:
         return accepts_images is not None and accepts_images(model_id)
@@ -335,9 +603,31 @@ def run_agent_loop(
     # turn_index_of's own docstring
     turn_index = turn_index_of(messages)
 
+    compress_started = time.time()
+    size_before = estimate_size(messages)
+    count_before = len(messages)
     compressed, compress_message = compress(messages)
     messages[:] = compressed
     if compress_message:
+        summary = compressed[1].get("content") if len(compressed) > 1 else None
+        telemetry.record(
+            "compression",
+            started_at=compress_started,
+            name="history",
+            status="compressed",
+            session_id=session_id,
+            turn_id=_trace_str(trace, "turn_id"),
+            request_id=_trace_str(trace, "request_id"),
+            project_id=project_id,
+            message=compress_message,
+            data={
+                "messages_before": count_before,
+                "messages_after": len(compressed),
+                "chars_before": size_before,
+                "chars_after": estimate_size(compressed),
+            },
+            response_payload={"summary": summary},
+        )
         yield Info(compress_message)
 
     iteration = 0
@@ -376,6 +666,7 @@ def run_agent_loop(
                 session_id=session_id,
                 project_id=project_id,
                 reasoning_effort=reasoning_effort,
+                trace={**trace, "iteration": iteration},
             ):
                 if isinstance(event, str):
                     yield TextDelta(event)
@@ -393,6 +684,8 @@ def run_agent_loop(
             # transient blip is distinguishable from an actionable one.
             log_event(
                 type="model_call_error",
+                record_telemetry=False,
+                session_id=session_id,
                 error_type=type(exc).__name__,
                 transient=is_transient_error(exc),
                 message=str(exc),
@@ -438,6 +731,7 @@ def run_agent_loop(
                     turn_index=turn_index,
                     model=reply.model,
                     force_yolo=force_yolo,
+                    trace={**trace, "iteration": iteration},
                 )
                 turn_has_write = turn_has_write or outcome.wrote
                 result = outcome.result

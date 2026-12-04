@@ -1,7 +1,7 @@
 import { Avatar } from "@astryxdesign/core/Avatar";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { SideNavHeading } from "@astryxdesign/core/SideNav";
-import { PlusIcon, SearchIcon, SidebarIcon } from "./icons";
+import { ActivityIcon, PlusIcon, SearchIcon, SidebarIcon } from "./icons";
 
 interface SidebarHeaderProps {
   usesMacTitlebarOverlay: boolean;
@@ -9,6 +9,8 @@ interface SidebarHeaderProps {
   isWebDeployment: boolean;
   onToggleSidebar: () => void;
   onSearch: () => void;
+  onOpenJournal: () => void;
+  isJournalOpen: boolean;
   onNewConversation: () => void;
 }
 
@@ -21,6 +23,8 @@ export function SidebarHeader({
   isWebDeployment,
   onToggleSidebar,
   onSearch,
+  onOpenJournal,
+  isJournalOpen,
   onNewConversation,
 }: SidebarHeaderProps) {
   return {
@@ -61,6 +65,17 @@ export function SidebarHeader({
           <SearchIcon className="h-4 w-4 text-ink-secondary" />
           <span className="flex-1 text-left">Rechercher</span>
           <kbd className="triton-kbd border-none px-0 text-ink-tertiary opacity-100">{SHORTCUT_PREFIX}K</kbd>
+        </button>
+        <button
+          type="button"
+          onClick={onOpenJournal}
+          aria-current={isJournalOpen ? "page" : undefined}
+          className={`flex h-[34px] w-full items-center gap-2 rounded-[9px] px-3 text-sm text-ink transition-colors hover:bg-overlay-hover focus-visible:outline-2 focus-visible:outline-brand ${
+            isJournalOpen ? "bg-selected" : ""
+          }`}
+        >
+          <ActivityIcon className="h-4 w-4 text-ink-secondary" />
+          <span className="flex-1 text-left">Journal</span>
         </button>
       </div>
     ),

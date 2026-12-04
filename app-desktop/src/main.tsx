@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import { API_BASE, isTauri, isWebDeployment } from "./api";
 import App from "./App";
+import { installClientErrorReporting } from "./clientErrors";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { WebAuthGate } from "./WebAuthGate";
 
@@ -61,6 +62,7 @@ async function waitForLocalApiToken(): Promise<string> {
 async function bootstrap() {
   if (isTauri && !import.meta.env.DEV) installLocalApiToken(await waitForLocalApiToken());
   if (isWebDeployment) installWebApiCredentials();
+  installClientErrorReporting();
   renderApp();
 }
 

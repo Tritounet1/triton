@@ -150,6 +150,13 @@ class ChatResult:
     # reasoning models can burn their entire budget on hidden reasoning
     # tokens with nothing left over for visible output.
     finish_reason: str | None = None
+    reasoning: str | None = None
+    reasoning_tokens: int = 0
+    first_chunk_seconds: float | None = None
+    attempts: int = 1
+    generation_id: str | None = None
+    provider: str | None = None
+    provider_cost: float | None = None
 
 
 @dataclass
@@ -339,24 +346,38 @@ def stream_chat(
 
     attempt = 0
     content_parts: list[str] = []
+    reasoning_parts: list[str] = []
     tool_call_parts: dict[int, dict[str, str]] = {}
     model_name = model
-    prompt_tokens = completion_tokens = total_tokens = 0
+    prompt_tokens = completion_tokens = total_tokens = reasoning_tokens = 0
     finish_reason: str | None = None
+    first_chunk_seconds: float | None = None
+    generation_id: str | None = None
+    provider: str | None = None
+    provider_cost: float | None = None
 
     while True:
+        opened_at = time.perf_counter()
         stream = _with_retry(_open_stream)
         content_parts = []
+        reasoning_parts = []
         tool_call_parts = {}
         produced_output = False
+        first_chunk_seconds = None
 
         try:
             for chunk in stream:
                 model_name = chunk.model
+                generation_id = getattr(chunk, "id", None) or generation_id
+                provider = getattr(chunk, "provider", None) or provider
                 if chunk.usage:
                     prompt_tokens = chunk.usage.prompt_tokens
                     completion_tokens = chunk.usage.completion_tokens
                     total_tokens = chunk.usage.total_tokens
+                    details = getattr(chunk.usage, "completion_tokens_details", None)
+                    reasoning_tokens = getattr(details, "reasoning_tokens", None) or 0
+                    cost = getattr(chunk.usage, "cost", None)
+                    provider_cost = cost if isinstance(cost, int | float) else provider_cost
 
                 if not chunk.choices:
                     continue
@@ -365,6 +386,15 @@ def stream_chat(
                     finish_reason = chunk.choices[0].finish_reason
 
                 delta = chunk.choices[0].delta
+
+                reasoning_delta = getattr(delta, "reasoning", None)
+                if isinstance(reasoning_delta, str) and reasoning_delta:
+                    reasoning_parts.append(reasoning_delta)
+
+                if first_chunk_seconds is None and (
+                    delta.content or delta.tool_calls or reasoning_parts
+                ):
+                    first_chunk_seconds = time.perf_counter() - opened_at
 
                 if delta.content:
                     produced_output = True
@@ -409,4 +439,11 @@ def stream_chat(
         completion_tokens=completion_tokens,
         total_tokens=total_tokens,
         finish_reason=finish_reason,
+        reasoning="".join(reasoning_parts) or None,
+        reasoning_tokens=reasoning_tokens,
+        first_chunk_seconds=first_chunk_seconds,
+        attempts=attempt + 1,
+        generation_id=generation_id,
+        provider=provider if isinstance(provider, str) else None,
+        provider_cost=provider_cost,
     )

@@ -13,6 +13,8 @@ interface AppSidebarProps {
   sidebarCollapsed: boolean;
   onToggleSidebar: () => void;
   onSearch: () => void;
+  onOpenJournal: () => void;
+  isJournalOpen: boolean;
   themeMode: "light" | "dark";
   onToggleTheme: () => void;
   onOpenSettings: () => void;
@@ -28,6 +30,8 @@ export function AppSidebar({
   sidebarCollapsed,
   onToggleSidebar,
   onSearch,
+  onOpenJournal,
+  isJournalOpen,
   themeMode,
   onToggleTheme,
   onOpenSettings,
@@ -43,6 +47,8 @@ export function AppSidebar({
     isWebDeployment,
     onToggleSidebar,
     onSearch,
+    onOpenJournal,
+    isJournalOpen,
     onNewConversation: sessions.startNewSession,
   });
 

@@ -176,3 +176,21 @@ def load_tool_previews_enabled() -> bool:
 
 def save_tool_previews_enabled(enabled: bool) -> None:
     _save({"send_tool_previews": enabled})
+
+
+def load_telemetry_capture_payloads() -> bool:
+    value = _load().get("telemetry_capture_payloads")
+    return value if isinstance(value, bool) else False
+
+
+def save_telemetry_capture_payloads(enabled: bool) -> None:
+    _save({"telemetry_capture_payloads": enabled})
+
+
+def load_telemetry_retention_days() -> int:
+    value = _load().get("telemetry_retention_days")
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 30
+
+
+def save_telemetry_retention_days(days: int) -> None:
+    _save({"telemetry_retention_days": days})
