@@ -700,6 +700,7 @@ function App() {
                             }
                           : undefined
                       }
+                      formaSessionId={formaEnabled && sessionId ? sessionId : undefined}
                       confirmation={
                         pendingConfirmation && (
                           <ToolConfirmationPrompt

@@ -2,6 +2,7 @@ import { API_BASE } from "./api";
 
 export const FORMA_SHOW_SCENE_TOOL = "mcp__forma__show_scene";
 export const FORMA_ANIM_SHOW_TOOL = "mcp__forma__anim_show";
+export const FORMA_ANIM_PREVIEW_TOOL = "mcp__forma__anim_preview";
 
 export type FormaFileKind = "glb" | "png" | "stl";
 
@@ -83,12 +84,13 @@ export interface FormaActivateResult {
 }
 
 const SCENE_ID_RE = /^scene-\d{3,6}$/;
+const PREVIEW_ID_RE = /^preview-\d{3,6}$/;
 
 export function isFormaShowSceneTool(tool: string): boolean {
   return tool === FORMA_SHOW_SCENE_TOOL || tool === FORMA_ANIM_SHOW_TOOL;
 }
 
-export function parseShowSceneResult(result: string): FormaSceneRef | null {
+function* jsonLines(result: string): Generator<Record<string, unknown>> {
   const lines = result.split("\n");
   for (let i = lines.length - 1; i >= 0; i -= 1) {
     const line = lines[i]?.trim() ?? "";
@@ -99,8 +101,31 @@ export function parseShowSceneResult(result: string): FormaSceneRef | null {
     } catch {
       continue;
     }
-    if (!data || typeof data !== "object" || Array.isArray(data)) continue;
-    const record = data as Record<string, unknown>;
+    if (data && typeof data === "object" && !Array.isArray(data)) yield data as Record<string, unknown>;
+  }
+}
+
+export function formaPreviewUrl(sessionId: string, previewId: string): string {
+  return `${API_BASE}/forma/sessions/${encodeURIComponent(sessionId)}/previews/${previewId}.png`;
+}
+
+export function formaToolImageUrl(tool: string, result: string, sessionId: string): string | null {
+  if (tool === FORMA_ANIM_PREVIEW_TOOL || tool === FORMA_ANIM_SHOW_TOOL) {
+    for (const record of jsonLines(result)) {
+      const previewId = record.preview_id;
+      if (typeof previewId === "string" && PREVIEW_ID_RE.test(previewId)) return formaPreviewUrl(sessionId, previewId);
+    }
+    if (tool === FORMA_ANIM_PREVIEW_TOOL) return null;
+  }
+  if (tool === FORMA_SHOW_SCENE_TOOL || tool === FORMA_ANIM_SHOW_TOOL) {
+    const scene = parseShowSceneResult(result);
+    return scene ? formaSceneFileUrl(sessionId, scene.sceneId, "png") : null;
+  }
+  return null;
+}
+
+export function parseShowSceneResult(result: string): FormaSceneRef | null {
+  for (const record of jsonLines(result)) {
     const sceneId = record.scene_id;
     if (typeof sceneId !== "string" || !SCENE_ID_RE.test(sceneId)) continue;
     return {

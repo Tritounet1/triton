@@ -61,15 +61,15 @@ Every tool accepts an optional `conversation_id` (`^[A-Za-z0-9][A-Za-z0-9_-]{0,1
 | `forma_reset` | none | Empties the session and clears its history and hidden list. |
 | `show_scene` | `title`, `parts` (string[]), `azimuth` (default -60), `elevation` (28), `zoom` (1), `night` (bool) | Merges the visible parts (or only `parts`). Names starting with `_` are templates and are excluded. Saves the result as a new scene version and returns two content items: a text and the PNG as `image` content (`image/png`). The text's **last line is JSON**: `{"scene_id","conversation_id","title","parts","triangles","urls":{"glb","png","stl"}}`, with URLs relative to the service. |
 
-With `tritou-anim` available, the instructions gain an animation section (glTF axes, order of work, check before saving) and these tools are listed:
+With `tritou-anim` available, the instructions gain a modeling section (make every piece that can move its own part: each wheel, hatch, turret, with templates for repeated pieces) and an animation section (glTF axes, order of work, check before saving), and these tools are listed:
 
 | Tool | Arguments (plus `conversation_id`) | Returns |
 |---|---|---|
 | `anim_inspect` | none | Parts of the latest non-animated scene version with parent, pivot and bounds (glTF axes, Y up), and the clips of the conversation's animation script. |
 | `anim_apply` | `ops` (array, required): `set_pivot`, `parent`, `clip`, `remove_clip` objects | Applies the operations after the stored ones, all or nothing, and stores the script (deduplicated by tritou-anim). Warnings (loop that does not close, missing clip) are returned as `WARN` lines. |
-| `anim_preview` | `clip`, `frames` (default 6), `times`, `azimuth`, `elevation`, `zoom` | Text with the sampled times and a PNG contact sheet (`image/png`). |
+| `anim_preview` | `clip`, `frames` (default 6), `times`, `azimuth`, `elevation`, `zoom` | Text with the sampled times and a PNG contact sheet (`image/png`). The sheet is also kept as `GET /conversations/:id/previews/preview-NNNN.png`; the text's last line is JSON `{"preview_id","conversation_id","clip","times","urls":{"png"}}`. |
 | `anim_check` | `clip` (required), `samples` (default 48) | Pairs of parts that intersect more than at rest, and parts below the ground, with depth and time. |
-| `anim_show` | `title` | Saves the animated GLB as a new scene version (`animated: true`, `base_scene`, `clips` in its metadata; the STL is the base one) and returns a contact sheet of the first clip. Same last JSON line as `show_scene`, plus `clips`. |
+| `anim_show` | `title` | Saves the animated GLB as a new scene version (`animated: true`, `base_scene`, `clips` in its metadata; the STL is the base one) and returns a contact sheet of the first clip. Same last JSON line as `show_scene`, plus `clips` and the `preview_id` of the kept contact sheet. |
 | `anim_reset` | none | Clears the animation script. |
 
 The script is stored per conversation with the scene it applies to. When a newer scene version is saved with `show_scene`, the next `anim_*` call replays the script on it; if that fails, it keeps animating the previous version and says so.
