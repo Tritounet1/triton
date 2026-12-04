@@ -119,3 +119,34 @@ def test_tool_call_deltas_are_reassembled_across_chunks(monkeypatch):
     assert isinstance(call, ChatCompletionMessageFunctionToolCall)
     assert call.function.name == "read_file"
     assert call.function.arguments == '{"path": "a.txt"}'
+
+
+def _capturing_client(captured_kwargs):
+    def fake_create(**kwargs):
+        captured_kwargs.update(kwargs)
+        return iter([_chunk(finish_reason="stop", usage=_usage(1, 1, 2))])
+
+    return lambda: SimpleNamespace(
+        chat=SimpleNamespace(completions=SimpleNamespace(create=fake_create))
+    )
+
+
+def test_reasoning_effort_is_sent_to_openrouter(monkeypatch):
+    monkeypatch.setattr(api, "get_model", lambda: "test-model")
+    captured_kwargs = {}
+    monkeypatch.setattr(api, "_client", _capturing_client(captured_kwargs))
+
+    list(api.stream_chat([{"role": "user", "content": "hi"}], reasoning_effort="low"))
+
+    assert captured_kwargs["extra_body"] == {"reasoning": {"effort": "low"}}
+
+
+def test_no_reasoning_option_by_default(monkeypatch):
+    monkeypatch.setattr(api, "get_model", lambda: "test-model")
+    captured_kwargs = {}
+    monkeypatch.setattr(api, "_client", _capturing_client(captured_kwargs))
+
+    list(api.stream_chat([{"role": "user", "content": "hi"}]))
+
+    assert "extra_body" not in captured_kwargs
+    assert "tools" not in captured_kwargs

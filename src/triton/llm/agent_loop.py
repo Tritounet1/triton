@@ -350,6 +350,7 @@ def run_agent_loop(
     turn_has_write = False
     consecutive_tool_errors = 0
     consecutive_empty_replies = 0
+    reasoning_effort: str | None = None
 
     while iteration < MAX_ITERATIONS and not done:
         if is_cancelled is not None and is_cancelled():
@@ -374,6 +375,7 @@ def run_agent_loop(
                 model=model,
                 session_id=session_id,
                 project_id=project_id,
+                reasoning_effort=reasoning_effort,
             ):
                 if isinstance(event, str):
                     yield TextDelta(event)
@@ -404,6 +406,7 @@ def run_agent_loop(
 
         if reply.tool_calls or reply.content is not None:
             consecutive_empty_replies = 0
+            reasoning_effort = None
 
         if reply.tool_calls:
             messages.append(
@@ -487,9 +490,11 @@ def run_agent_loop(
                 done = True
                 continue
             if reply.finish_reason == "length":
+                reasoning_effort = "low"
                 yield Info(
                     "the model's response was cut off by the output length "
-                    "limit before producing anything usable - asking it to continue."
+                    "limit before producing anything usable - asking it to continue "
+                    "with less reasoning."
                 )
                 messages.append(
                     {
