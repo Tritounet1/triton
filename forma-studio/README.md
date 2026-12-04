@@ -6,6 +6,7 @@ It provides:
 
 - an **MCP server over Streamable HTTP** at `/mcp`. Triton's agent uses it to model 3D scenes in Forma-Pipe, one persistent session per conversation;
 - **scene versions**: every `show_scene` merges the visible parts into one GLB, a binary STL and a software-rendered PNG, saved under `DATA_DIR`;
+- **animation** (when the [`tritou-anim`](https://github.com/Tritounet1/tritou-anim) binary is present, as in the Docker image): `anim_*` tools that animate the latest saved scene by moving its parts rigidly (pivots, hierarchy, keyframed clips), render contact sheets of a clip, check it for intersections, and save the animated GLB as a new scene version;
 - **engine version management**: list the npm versions with their GitHub release notes, install one with `npm`, and hot-switch to it without a restart. Sessions are replayed on the new engine.
 
 The engine runs in a `worker_threads` worker. Each call has a time limit. When a call runs past it, the worker is killed and a fresh one starts, then the sessions are rebuilt from their history of successful evals. Session state lives on disk (`DATA_DIR`), so a restart or a version change replays it.
@@ -21,6 +22,7 @@ Requires Node >= 22. Runtime dependencies: `forma-3d` (pinned; this is the bundl
 | `PORT` | `3000` | HTTP port. |
 | `FORMA_EVAL_TIMEOUT_MS` | `120000` | Time limit for each engine call (eval, inspect, show_scene, and each replayed eval). |
 | `GITHUB_TOKEN` | *(empty)* | Optional. Raises the GitHub API rate limit used for release notes (60 requests/hour without a token; results are cached for 30 minutes). |
+| `TRITOU_ANIM_BIN` | *(empty; `/usr/local/bin/tritou-anim` in the image)* | Path to the `tritou-anim` binary. When it is missing or does not run, the `anim_*` tools and their instructions are not offered. `GET /health` reports its version as `anim`. |
 
 ## Run
 
@@ -59,6 +61,19 @@ Every tool accepts an optional `conversation_id` (`^[A-Za-z0-9][A-Za-z0-9_-]{0,1
 | `forma_reset` | none | Empties the session and clears its history and hidden list. |
 | `show_scene` | `title`, `parts` (string[]), `azimuth` (default -60), `elevation` (28), `zoom` (1), `night` (bool) | Merges the visible parts (or only `parts`). Names starting with `_` are templates and are excluded. Saves the result as a new scene version and returns two content items: a text and the PNG as `image` content (`image/png`). The text's **last line is JSON**: `{"scene_id","conversation_id","title","parts","triangles","urls":{"glb","png","stl"}}`, with URLs relative to the service. |
 
+With `tritou-anim` available, the instructions gain an animation section (glTF axes, order of work, check before saving) and these tools are listed:
+
+| Tool | Arguments (plus `conversation_id`) | Returns |
+|---|---|---|
+| `anim_inspect` | none | Parts of the latest non-animated scene version with parent, pivot and bounds (glTF axes, Y up), and the clips of the conversation's animation script. |
+| `anim_apply` | `ops` (array, required): `set_pivot`, `parent`, `clip`, `remove_clip` objects | Applies the operations after the stored ones, all or nothing, and stores the script (deduplicated by tritou-anim). Warnings (loop that does not close, missing clip) are returned as `WARN` lines. |
+| `anim_preview` | `clip`, `frames` (default 6), `times`, `azimuth`, `elevation`, `zoom` | Text with the sampled times and a PNG contact sheet (`image/png`). |
+| `anim_check` | `clip` (required), `samples` (default 48) | Pairs of parts that intersect more than at rest, and parts below the ground, with depth and time. |
+| `anim_show` | `title` | Saves the animated GLB as a new scene version (`animated: true`, `base_scene`, `clips` in its metadata; the STL is the base one) and returns a contact sheet of the first clip. Same last JSON line as `show_scene`, plus `clips`. |
+| `anim_reset` | none | Clears the animation script. |
+
+The script is stored per conversation with the scene it applies to. When a newer scene version is saved with `show_scene`, the next `anim_*` call replays the script on it; if that fails, it keeps animating the previous version and says so.
+
 ## REST API (JSON)
 
 | Method and path | Description |
@@ -89,6 +104,7 @@ The GLB is in glTF Y-up; rotate it by +90° around X in a viewer to get Forma's 
 - **Internal network only: no public domain.** Triton reaches it over the Dokploy/Docker network by its service name. If a domain is ever added, the bearer token is the only protection.
 - **Set CPU and memory limits** (for example 1 to 2 CPUs and 1 to 2 GB). The engine is single-threaded in one worker; heavy booleans or large scenes can still use a lot of memory in WASM, which a worker's V8 heap limit does not cover. `FORMA_EVAL_TIMEOUT_MS` limits CPU time per call.
 - The container needs outbound HTTPS to `registry.npmjs.org` and `api.github.com` for version listing and installs. Without it the service still runs on the bundled version.
+- The image build compiles `tritou-anim` from its public GitHub repository at the tag in the `TRITOU_ANIM_VERSION` build argument (Rust stage, about a minute), so the build needs outbound HTTPS to `github.com` and `crates.io`.
 
 ## Limitations
 

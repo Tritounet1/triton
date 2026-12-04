@@ -8,6 +8,7 @@ import { Versions } from './versions.mjs';
 import { EngineHost } from './engine.mjs';
 import { createToolRunner, createMcpServer } from './tools.mjs';
 import { isVersion } from './semver.mjs';
+import { AnimTool } from './anim.mjs';
 
 const SERVICE_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 const MAX_BODY = 8 * 1024 * 1024;
@@ -58,6 +59,7 @@ export async function createApp({
   dataDir = '/data',
   evalTimeoutMs = 120_000,
   githubToken = '',
+  animBin = '',
   fetchImpl = globalThis.fetch,
   npmBin = 'npm',
   log = (...a) => console.log(new Date().toISOString(), ...a),
@@ -82,7 +84,18 @@ export async function createApp({
   }
   log(`Forma ${host.version} loaded`);
 
-  const callTool = createToolRunner({ host, store });
+  const anim = AnimTool.available(animBin) ? new AnimTool({ bin: animBin, tmpRoot: join(dataDir, 'tmp') }) : null;
+  let animVersion = null;
+  if (anim) {
+    try {
+      animVersion = await anim.version();
+      log(`tritou-anim ${animVersion} enabled`);
+    } catch (e) {
+      log(`tritou-anim at ${animBin} does not run (${e.message}), animation tools disabled`);
+    }
+  }
+  const animTool = animVersion ? anim : null;
+  const callTool = createToolRunner({ host, store, anim: animTool });
 
   async function handleMcp(req, res) {
     if (req.method !== 'POST') {
@@ -91,7 +104,7 @@ export async function createApp({
       return;
     }
     const body = await readBody(req);
-    const server = createMcpServer({ host, callTool, serverVersion: SERVICE_VERSION });
+    const server = createMcpServer({ host, callTool, serverVersion: SERVICE_VERSION, anim: !!animTool });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => {
       transport.close().catch(() => {});
@@ -113,7 +126,7 @@ export async function createApp({
     const method = req.method;
 
     if (path === '/health' && method === 'GET') {
-      return sendJson(res, 200, { ok: true, service: 'forma-studio', version: SERVICE_VERSION, forma: host.version, restarts: host.restarts });
+      return sendJson(res, 200, { ok: true, service: 'forma-studio', version: SERVICE_VERSION, forma: host.version, anim: animVersion, restarts: host.restarts });
     }
     if (!checkBearer(req.headers.authorization, token)) {
       res.setHeader('WWW-Authenticate', 'Bearer');
