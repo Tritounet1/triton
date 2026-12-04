@@ -1,6 +1,7 @@
 import { API_BASE } from "./api";
 
 export const FORMA_SHOW_SCENE_TOOL = "mcp__forma__show_scene";
+export const FORMA_ANIM_SHOW_TOOL = "mcp__forma__anim_show";
 
 export type FormaFileKind = "glb" | "png" | "stl";
 
@@ -22,8 +23,17 @@ export interface FormaSceneMeta {
   glb_bytes: number;
   forma_version: string;
   has_png: boolean;
+  animated?: boolean;
+  base_scene?: string;
+  clips?: FormaSceneClip[];
   created_at: string;
   urls: Partial<Record<FormaFileKind, string | null>>;
+}
+
+export interface FormaSceneClip {
+  name: string;
+  duration: number;
+  loop: boolean;
 }
 
 export interface FormaScenesResponse {
@@ -75,7 +85,7 @@ export interface FormaActivateResult {
 const SCENE_ID_RE = /^scene-\d{3,6}$/;
 
 export function isFormaShowSceneTool(tool: string): boolean {
-  return tool === FORMA_SHOW_SCENE_TOOL;
+  return tool === FORMA_SHOW_SCENE_TOOL || tool === FORMA_ANIM_SHOW_TOOL;
 }
 
 export function parseShowSceneResult(result: string): FormaSceneRef | null {

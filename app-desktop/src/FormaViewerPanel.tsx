@@ -16,7 +16,7 @@ import {
   type FormaDimensions,
   type FormaViewerSettings,
 } from "./formaViewerEngine";
-import { CubeIcon, DownloadIcon, XIcon } from "./icons";
+import { CubeIcon, DownloadIcon, PauseIcon, PlayIcon, XIcon } from "./icons";
 
 export interface FormaViewerPanelProps {
   sessionId: string;
@@ -46,7 +46,9 @@ export default function FormaViewerPanel({ sessionId, sceneId, onClose }: FormaV
   const settingsRef = useRef(settings);
   const [selectedId, setSelectedId] = useState(sceneId);
   const [lastSceneProp, setLastSceneProp] = useState(sceneId);
-  const [loaded, setLoaded] = useState<{ id: string; dims: FormaDimensions } | null>(null);
+  const [loaded, setLoaded] = useState<{ id: string; dims: FormaDimensions; clips: string[] } | null>(null);
+  const [activeClip, setActiveClip] = useState<string | null>(null);
+  const [paused, setPaused] = useState(false);
   const [failed, setFailed] = useState<{ id: string; message: string } | null>(null);
   const [scenes, setScenes] = useState<FormaSceneMeta[]>([]);
   const [scenesError, setScenesError] = useState<string | null>(null);
@@ -92,9 +94,14 @@ export default function FormaViewerPanel({ sessionId, sceneId, onClose }: FormaV
       try {
         const buffer = await fetchFormaSceneFile(sessionId, selectedId, "glb", controller.signal);
         if (isAborted()) return;
-        const dims = await viewer.load(buffer);
+        const result = await viewer.load(buffer);
         if (isAborted()) return;
-        setLoaded({ id: selectedId, dims });
+        const first = result.clips[0] ?? null;
+        viewer.setPaused(false);
+        viewer.playClip(first);
+        setPaused(false);
+        setActiveClip(first);
+        setLoaded({ id: selectedId, dims: result.dims, clips: result.clips });
       } catch {
         if (isAborted()) return;
         setFailed({ id: selectedId, message: "Impossible de charger cette scène." });
@@ -125,6 +132,19 @@ export default function FormaViewerPanel({ sessionId, sceneId, onClose }: FormaV
   const error = viewerError ?? (failed?.id === selectedId ? failed.message : null);
   const selected = scenes.find((scene) => scene.id === selectedId);
   const dims = loaded?.id === selectedId ? loaded.dims : null;
+  const clips = loaded?.id === selectedId ? loaded.clips : [];
+
+  function chooseClip(name: string) {
+    const next = activeClip === name ? null : name;
+    setActiveClip(next);
+    viewerRef.current?.playClip(next);
+  }
+
+  function togglePaused() {
+    const next = !paused;
+    setPaused(next);
+    viewerRef.current?.setPaused(next);
+  }
 
   function toggle(key: keyof FormaViewerSettings) {
     setSettings((current) => ({ ...current, [key]: !current[key] }));
@@ -142,6 +162,7 @@ export default function FormaViewerPanel({ sessionId, sceneId, onClose }: FormaV
             {selected && (
               <Text size="2xs" color="secondary" className="block truncate">
                 {selected.part_count} pièces · {selected.triangles.toLocaleString("fr-FR")} triangles
+                {selected.clips?.length ? ` · ${selected.clips.length} animation${selected.clips.length > 1 ? "s" : ""}` : ""}
               </Text>
             )}
           </div>
@@ -213,6 +234,32 @@ export default function FormaViewerPanel({ sessionId, sceneId, onClose }: FormaV
         </div>
       </div>
 
+      {clips.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-3 py-2">
+          <IconButton
+            label={paused ? "Lire" : "Pause"}
+            icon={paused ? <PlayIcon /> : <PauseIcon />}
+            variant="ghost"
+            size="sm"
+            isDisabled={activeClip === null}
+            onClick={togglePaused}
+          />
+          <div role="group" aria-label="Animations" className="flex flex-wrap items-center gap-0.5 rounded-[9px] bg-raised p-0.5">
+            {clips.map((name) => (
+              <ToggleButton
+                key={name}
+                label={name}
+                size="sm"
+                isPressed={activeClip === name}
+                onPressedChange={() => {
+                  chooseClip(name);
+                }}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="relative m-3 min-h-0 flex-1 overflow-hidden rounded-xl border border-line bg-raised">
         <div ref={containerRef} className="absolute inset-0" />
         {loading && (
@@ -258,6 +305,7 @@ export default function FormaViewerPanel({ sessionId, sceneId, onClose }: FormaV
               >
                 <span className="truncate">
                   #{scene.index} · {scene.title}
+                  {scene.animated ? " · animée" : ""}
                 </span>
                 <span className="shrink-0 text-xs font-normal text-ink-secondary tabular-nums">
                   {scene.part_count} pièces · {formatTime(scene.created_at)}

@@ -15,6 +15,11 @@ export interface FormaDimensions {
   z: number;
 }
 
+export interface FormaLoadResult {
+  dims: FormaDimensions;
+  clips: string[];
+}
+
 export interface FormaViewerSettings {
   wireframe: boolean;
   grid: boolean;
@@ -55,6 +60,11 @@ export class FormaViewer {
   private readonly resizeObserver: ResizeObserver;
   private grid: THREE.GridHelper | null = null;
   private model: THREE.Group | null = null;
+  private mixer: THREE.AnimationMixer | null = null;
+  private clips: THREE.AnimationClip[] = [];
+  private action: THREE.AnimationAction | null = null;
+  private paused = false;
+  private lastFrame = performance.now();
   private settings: FormaViewerSettings;
 
   constructor(
@@ -98,7 +108,7 @@ export class FormaViewer {
     });
   }
 
-  async load(buffer: ArrayBuffer): Promise<FormaDimensions> {
+  async load(buffer: ArrayBuffer): Promise<FormaLoadResult> {
     const gltf = await new GLTFLoader().parseAsync(buffer, "");
     gltf.scene.rotation.x = Math.PI / 2;
     const group = new THREE.Group();
@@ -112,11 +122,32 @@ export class FormaViewer {
     this.clearModel();
     this.model = group;
     this.scene.add(group);
+    this.clips = gltf.animations;
+    this.mixer = gltf.animations.length ? new THREE.AnimationMixer(gltf.scene) : null;
     this.applyWireframe();
     this.applyNight();
     const size = new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3());
     this.fit();
-    return { x: size.x, y: size.y, z: size.z };
+    return { dims: { x: size.x, y: size.y, z: size.z }, clips: this.clips.map((clip) => clip.name) };
+  }
+
+  playClip(name: string | null): void {
+    if (!this.mixer) return;
+    this.mixer.stopAllAction();
+    this.action = null;
+    const clip = name === null ? undefined : this.clips.find((candidate) => candidate.name === name);
+    if (!clip) {
+      this.mixer.update(0);
+      return;
+    }
+    this.action = this.mixer.clipAction(clip);
+    this.action.reset().play();
+    this.action.paused = this.paused;
+  }
+
+  setPaused(paused: boolean): void {
+    this.paused = paused;
+    if (this.action) this.action.paused = paused;
   }
 
   fit(): void {
@@ -178,6 +209,10 @@ export class FormaViewer {
   }
 
   private frame(): void {
+    const now = performance.now();
+    const delta = Math.min((now - this.lastFrame) / 1000, 0.1);
+    this.lastFrame = now;
+    this.mixer?.update(delta);
     if (this.settings.autoRotate && this.model) this.model.rotation.z += 0.005;
     this.controls.update();
     if (this.settings.night) this.composer.render();
@@ -230,6 +265,13 @@ export class FormaViewer {
   }
 
   private clearModel(): void {
+    if (this.mixer) {
+      this.mixer.stopAllAction();
+      this.mixer.uncacheRoot(this.mixer.getRoot());
+    }
+    this.mixer = null;
+    this.clips = [];
+    this.action = null;
     if (!this.model) return;
     this.scene.remove(this.model);
     this.model.traverse((object) => {

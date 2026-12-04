@@ -80,8 +80,10 @@ describe("parseShowSceneResult", () => {
     expect(parseShowSceneResult("")).toBeNull();
   });
 
-  it("only matches Forma's show_scene MCP tool", () => {
+  it("only matches Forma's scene-saving MCP tools", () => {
     expect(isFormaShowSceneTool("mcp__forma__show_scene")).toBe(true);
+    expect(isFormaShowSceneTool("mcp__forma__anim_show")).toBe(true);
+    expect(isFormaShowSceneTool("mcp__forma__anim_preview")).toBe(false);
     expect(isFormaShowSceneTool("mcp__other__show_scene")).toBe(false);
     expect(isFormaShowSceneTool("show_scene")).toBe(false);
   });

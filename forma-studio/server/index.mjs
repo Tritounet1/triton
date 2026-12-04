@@ -14,6 +14,7 @@ const app = await createApp({
   dataDir: process.env.DATA_DIR || '/data',
   evalTimeoutMs: Number.isFinite(timeout) && timeout > 0 ? timeout : 120_000,
   githubToken: process.env.GITHUB_TOKEN || '',
+  animBin: process.env.TRITOU_ANIM_BIN || '',
 });
 
 app.server.listen(port, () => console.log(new Date().toISOString(), `forma-studio listening on :${port}`));

@@ -1,6 +1,8 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import { readFileSync } from 'node:fs';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { validConvId } from './store.mjs';
+import { AnimError } from './anim.mjs';
 
 const CONV_PROP = {
   conversation_id: {
@@ -56,6 +58,111 @@ export const TOOLS = [
   },
 ];
 
+const VIEW_PROPS = {
+  azimuth: { type: 'number', description: 'Horizontal view angle in degrees (default -60, same view as show_scene).' },
+  elevation: { type: 'number', description: 'Vertical view angle in degrees (default 25).' },
+  zoom: { type: 'number', description: 'Zoom factor (default 1).' },
+};
+
+const KEYS_SCHEMA = {
+  type: 'array',
+  minItems: 1,
+  items: {
+    type: 'object',
+    required: ['t', 'v'],
+    additionalProperties: false,
+    properties: {
+      t: { type: 'number', minimum: 0, description: 'Time in seconds.' },
+      v: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'rotation: XYZ Euler degrees; translation: metres; scale: factors.' },
+    },
+  },
+};
+
+const OP_SCHEMA = {
+  type: 'object',
+  required: ['op'],
+  properties: {
+    op: { type: 'string', enum: ['set_pivot', 'parent', 'clip', 'remove_clip'] },
+    part: { type: 'string', description: 'set_pivot, parent: part name.' },
+    anchor: { type: 'string', enum: ['center', 'bottom', 'top', 'min_x', 'max_x', 'min_y', 'max_y', 'min_z', 'max_z'], description: 'set_pivot: point of the part bounding box (glTF axes, bottom/top = along Y).' },
+    at: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'set_pivot: explicit pivot point (glTF world coordinates).' },
+    offset: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'set_pivot: offset added to the anchor.' },
+    parent: { type: 'string', description: 'parent: new parent part; omit to detach to the root.' },
+    name: { type: 'string', description: 'clip, remove_clip: clip name (an existing clip with this name is replaced).' },
+    loop: { type: 'boolean', description: 'clip: loops (default false).' },
+    duration: { type: 'number', description: 'clip: length in seconds (default: last key).' },
+    tracks: {
+      type: 'array',
+      description: 'clip: one track per part and channel.',
+      items: {
+        type: 'object',
+        required: ['part', 'channel', 'keys'],
+        additionalProperties: false,
+        properties: {
+          part: { type: 'string' },
+          channel: { type: 'string', enum: ['rotation', 'translation', 'scale'] },
+          interpolation: { type: 'string', enum: ['linear', 'step'] },
+          mode: { type: 'string', enum: ['relative', 'absolute'] },
+          keys: KEYS_SCHEMA,
+        },
+      },
+    },
+  },
+};
+
+export const ANIM_TOOLS = [
+  {
+    name: 'anim_inspect',
+    description: 'Animation: list the parts of the latest saved scene (parent, pivot, bounds, in glTF axes: Y up) and the clips created so far.',
+    inputSchema: withConv(),
+  },
+  {
+    name: 'anim_apply',
+    description: 'Animation: apply operations (set_pivot, parent, clip, remove_clip) to the latest saved scene, all or nothing. They are added to the animation script of this conversation.',
+    inputSchema: withConv({
+      ops: { type: 'array', minItems: 1, items: OP_SCHEMA, description: 'Operations, applied in order.' },
+    }, ['ops']),
+  },
+  {
+    name: 'anim_preview',
+    description: 'Animation: render a contact sheet (PNG) of several frames of a clip, or of the rest pose when clip is omitted. Look at it after each clip.',
+    inputSchema: withConv({
+      clip: { type: 'string', description: 'Clip to sample; omit for the rest pose.' },
+      frames: { type: 'integer', minimum: 1, maximum: 24, description: 'Frames spread over the clip (default 6).' },
+      times: { type: 'array', items: { type: 'number', minimum: 0 }, maxItems: 24, description: 'Explicit times in seconds, instead of frames.' },
+      ...VIEW_PROPS,
+    }),
+  },
+  {
+    name: 'anim_check',
+    description: 'Animation: sample a clip and list parts that interpenetrate more than at rest, or go below the ground.',
+    inputSchema: withConv({
+      clip: { type: 'string', description: 'Clip name.' },
+      samples: { type: 'integer', minimum: 2, maximum: 240, description: 'Sampled times (default 48).' },
+    }, ['clip']),
+  },
+  {
+    name: 'anim_show',
+    description: 'Animation: save the animated model as a new scene version (the user can play its clips in the viewer and download the animated GLB) and return a contact sheet of the first clip. Call it when the clips are checked.',
+    inputSchema: withConv({
+      title: { type: 'string', description: 'Short title of this version.' },
+    }),
+  },
+  {
+    name: 'anim_reset',
+    description: 'Animation: forget every animation operation of this conversation and start again from the latest saved scene.',
+    inputSchema: withConv(),
+  },
+];
+
+export const ANIM_INSTRUCTIONS = `# Animation tools (tritou-anim)
+The anim_* tools animate the latest scene saved with show_scene, by moving its parts rigidly. Each part is one node.
+- AXES: animation uses glTF axes, Y up. Forma X stays X, Forma Z (up) is glTF Y, Forma Y is glTF -Z. A turret yaw is a rotation around Y; a wheel whose axle runs along Forma Y rolls around glTF Z; bounds and pivots from anim_inspect are in glTF axes.
+- Order: anim_inspect, then pivots (set_pivot) and hierarchy (parent) BEFORE clips. A pivot is the point a part turns around: turret = anchor bottom, wheel = center, door = hinge edge, arm = top. Parent parts that move together (barrel -> mantlet -> turret, hub -> wheel, hand -> arm); parenting never moves a part.
+- Clip keys: t in seconds, v = [x, y, z]. Rotation v is XYZ Euler degrees around the part's own axes, relative to the rest pose by default, so [0,0,0] is the rest pose. A full turn is 0 -> 360. A looping clip must end like it starts.
+- Rotation direction: positive angles follow the right-hand rule (thumb along +axis). Check the result instead of guessing: after each clip call anim_preview (contact sheet) and anim_check (intersections, parts below the ground), fix, then anim_show.
+- If the model is changed and saved again, the animation script is replayed on the new version automatically.`;
+
 const PITFALLS = `# Forma rules learned in practice
 - Units are meters and Z points up. A tabletop object is about 0.05 to 0.3 m, a house 5 to 10 m. Keep a consistent scale.
 - Without \`z0=\`, primitives are CENTERED on the origin (or on \`at=\`). Use \`z0=\` to rest an object on the ground.
@@ -79,11 +186,11 @@ const PITFALLS = `# Forma rules learned in practice
 # Tools in this server
 The SKILL.md below documents the standalone forma-mcp tools (eval, inspect, tx, export). Here use forma_eval, forma_inspect, forma_delete, forma_reset and show_scene instead. \`load()\` of files and exports to paths are not available.`;
 
-export function instructions(host) {
+export function instructions(host, { anim = false } = {}) {
   return `Forma Studio: 3D modeling with the Forma engine v${host.version}, by writing Forma-Pipe code.
 
 ${PITFALLS}
-
+${anim ? `\n${ANIM_INSTRUCTIONS}\n` : ''}
 # Language specification (Forma ${host.version})
 ${host.spec}
 
@@ -119,13 +226,162 @@ const definedNames = code => [...String(code).matchAll(/^\s*([A-Za-z_]\w*)\s*=(?
 
 const num = (v, d, lo, hi) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 
-export function createToolRunner({ host, store }) {
+const r3 = v => Math.round(v * 1000) / 1000;
+const fmt3 = a => `(${a.map(r3).join(', ')})`;
+
+function describeParts(report, max = 8000) {
+  const lines = report.parts.map(p => {
+    const b = p.bounds;
+    return `- ${p.name}${p.parent ? ` parent=${p.parent}` : ''} pivot=${fmt3(p.pivot)}${b ? ` min=${fmt3(b.min)} max=${fmt3(b.max)}` : ''}`;
+  });
+  let out = `${report.parts.length} parts (glTF axes, Y up, metres)\n${lines.join('\n')}`;
+  if (out.length > max) out = `${out.slice(0, max)}\n... (truncated)`;
+  return `${out}\n${describeClips(report.clips)}`;
+}
+
+function describeClips(clips) {
+  if (!clips.length) return 'clips: none';
+  return `clips:\n${clips.map(c => `- ${c.name}: ${c.duration}s${c.loop ? ' loop' : ''}, ${c.tracks.map(t => `${t.part}.${t.channel}`).join(', ')}`).join('\n')}`;
+}
+
+export function createToolRunner({ host, store, anim = null }) {
   const text = (t, isError = false) => ({ content: [{ type: 'text', text: t }], ...(isError ? { isError: true } : {}) });
+
+  const sceneGlb = (conv, id) => {
+    const p = store.scenePath(conv, id, 'glb');
+    if (!p) throw new AnimError(`the file of ${id} is missing`);
+    return p;
+  };
+
+  async function animCurrent(conv, state) {
+    const plan = state.anim || { base: null, ops: [] };
+    const latest = [...state.scenes].reverse().find(s => !s.animated);
+    if (!latest) throw new AnimError('no saved scene yet: model it with forma_eval and save it with show_scene first');
+    const notes = [];
+    let base = (plan.base && state.scenes.find(s => s.id === plan.base)) || latest;
+    let built = null;
+    if (base.id !== latest.id) {
+      try {
+        built = await anim.build(sceneGlb(conv, latest.id), plan.ops);
+        notes.push(`model changed: the animation script was replayed on ${latest.id}`);
+        base = latest;
+      } catch (e) {
+        notes.push(`WARN the model changed (${latest.id}) but replaying the animation on it failed: ${e.message}. Still animating ${base.id}; fix the script with anim_apply or call anim_reset.`);
+      }
+    }
+    if (!built) built = await anim.build(sceneGlb(conv, base.id), plan.ops);
+    if (plan.base !== base.id) {
+      state.anim = { base: base.id, ops: plan.ops };
+      store.save(state);
+    }
+    return { base, glb: built.glb, notes, ops: plan.ops };
+  }
+
+  async function runAnim(name, args, conv, state) {
+    if (!anim) return text('ERR: animation tools are not available on this server', true);
+    switch (name) {
+      case 'anim_inspect': {
+        const cur = await animCurrent(conv, state);
+        const report = await anim.inspect(cur.glb);
+        return text([`OK ${cur.base.id} "${cur.base.title}", ${cur.ops.length} animation operation(s)`, ...cur.notes, describeParts(report)].join('\n'));
+      }
+      case 'anim_apply': {
+        const ops = Array.isArray(args.ops) ? args.ops : [];
+        if (!ops.length) return text('ERR: ops must be a non-empty array', true);
+        const cur = await animCurrent(conv, state);
+        const all = [...cur.ops, ...ops];
+        const built = await anim.build(sceneGlb(conv, cur.base.id), all);
+        const report = await anim.inspect(built.glb);
+        state.anim = { base: cur.base.id, ops: built.ops };
+        store.save(state);
+        return text([
+          `OK applied ${ops.length} operation(s) on ${cur.base.id} (${built.ops.length} in the script)`,
+          ...cur.notes,
+          ...built.warnings.map(w => `WARN ${w}`),
+          describeClips(report.clips),
+        ].join('\n'));
+      }
+      case 'anim_preview': {
+        const cur = await animCurrent(conv, state);
+        const clip = typeof args.clip === 'string' && args.clip ? args.clip : undefined;
+        const times = Array.isArray(args.times) ? args.times.filter(t => typeof t === 'number' && t >= 0).slice(0, 24) : undefined;
+        const r = await anim.render(cur.glb, {
+          clip,
+          times,
+          frames: Number.isInteger(args.frames) ? Math.min(24, Math.max(1, args.frames)) : 6,
+          azimuth: num(args.azimuth, undefined, -3600, 3600),
+          elevation: num(args.elevation, undefined, -89, 89),
+          zoom: num(args.zoom, undefined, 0.05, 50),
+        });
+        const head = `OK ${clip ? `clip "${clip}"` : 'rest pose'} at t = ${r.times.map(t => `${r3(t)}s`).join(', ')} (left to right, top to bottom)`;
+        return { content: [{ type: 'text', text: [head, ...cur.notes].join('\n') }, { type: 'image', data: Buffer.from(r.png).toString('base64'), mimeType: 'image/png' }] };
+      }
+      case 'anim_check': {
+        if (typeof args.clip !== 'string' || !args.clip) return text('ERR: clip is required', true);
+        const cur = await animCurrent(conv, state);
+        const samples = Number.isInteger(args.samples) ? Math.min(240, Math.max(2, args.samples)) : undefined;
+        const r = await anim.check(cur.glb, args.clip, samples);
+        const lines = [`OK clip "${r.clip}" ${r.duration}s, ${r.samples} samples, tolerance ${r.tolerance} m`, ...cur.notes];
+        if (!r.collisions.length && !r.below_ground.length) lines.push('no new intersection, nothing below the ground');
+        for (const c of r.collisions) lines.push(`intersection ${c.parts[0]} / ${c.parts[1]}: ${c.depth} m deep at ${c.worst_time}s (from ${c.first_time}s)`);
+        for (const b of r.below_ground) lines.push(`below ground ${b.part}: ${b.depth} m at ${b.worst_time}s (from ${b.first_time}s)`);
+        if (r.collisions.length) lines.push('Parts are treated as convex hulls: look at anim_preview at those times before changing anything.');
+        return text(lines.join('\n'));
+      }
+      case 'anim_show': {
+        const cur = await animCurrent(conv, state);
+        const report = await anim.inspect(cur.glb);
+        if (!report.clips.length) return text('ERR: no clip yet: create one with anim_apply (op "clip") first', true);
+        const first = report.clips[0].name;
+        const rest = await anim.render(cur.glb, { frames: 1 });
+        const sheet = await anim.render(cur.glb, { clip: first, frames: 6 });
+        const idx = (state.scenes.at(-1)?.index || 0) + 1;
+        const id = `scene-${String(idx).padStart(3, '0')}`;
+        const stl = store.scenePath(conv, cur.base.id, 'stl');
+        store.writeScene(conv, id, { glb: cur.glb, png: rest.png, stl: stl ? readFileSync(stl) : null });
+        const base = `/conversations/${conv}/scenes/${id}`;
+        const clips = report.clips.map(c => ({ name: c.name, duration: c.duration, loop: c.loop }));
+        const meta = {
+          id,
+          index: idx,
+          title: typeof args.title === 'string' && args.title.trim() ? args.title.trim().slice(0, 200) : `${cur.base.title} (animated)`,
+          parts: cur.base.parts,
+          part_count: cur.base.part_count,
+          triangles: cur.base.triangles,
+          glb_bytes: cur.glb.byteLength,
+          forma_version: cur.base.forma_version,
+          view: cur.base.view,
+          has_png: true,
+          animated: true,
+          base_scene: cur.base.id,
+          clips,
+          created_at: new Date().toISOString(),
+          urls: { glb: `${base}.glb`, png: `${base}.png`, stl: stl ? `${base}.stl` : null },
+        };
+        state.scenes.push(meta);
+        store.save(state);
+        const lines = [
+          `OK animated scene ${id} "${meta.title}" from ${cur.base.id}: ${clips.map(c => `${c.name} (${c.duration}s${c.loop ? ', loop' : ''})`).join(', ')}. Contact sheet of "${first}" below.`,
+          ...cur.notes,
+          JSON.stringify({ scene_id: id, conversation_id: conv, title: meta.title, parts: meta.part_count, triangles: meta.triangles, clips: clips.map(c => c.name), urls: meta.urls }),
+        ];
+        return { content: [{ type: 'text', text: lines.join('\n') }, { type: 'image', data: Buffer.from(sheet.png).toString('base64'), mimeType: 'image/png' }] };
+      }
+      case 'anim_reset': {
+        state.anim = { base: null, ops: [] };
+        store.save(state);
+        return text('OK animation script cleared; the next anim_* call starts from the latest saved scene');
+      }
+      default:
+        return text(`ERR: unknown tool ${name}`, true);
+    }
+  }
 
   async function run(name, args = {}) {
     const conv = args.conversation_id === undefined || args.conversation_id === '' ? 'default' : args.conversation_id;
     if (!validConvId(conv)) return text('ERR: invalid conversation_id (letters, digits, "_" and "-", max 128)', true);
     const state = store.get(conv);
+    if (name.startsWith('anim_')) return runAnim(name, args, conv, state);
     switch (name) {
       case 'forma_eval': {
         const code = typeof args.code === 'string' ? args.code : '';
@@ -218,12 +474,12 @@ export function createToolRunner({ host, store }) {
   };
 }
 
-export function createMcpServer({ host, callTool, serverVersion }) {
+export function createMcpServer({ host, callTool, serverVersion, anim = false }) {
   const server = new Server(
     { name: 'forma-studio', version: serverVersion },
-    { capabilities: { tools: {} }, instructions: instructions(host) },
+    { capabilities: { tools: {} }, instructions: instructions(host, { anim }) },
   );
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: anim ? [...TOOLS, ...ANIM_TOOLS] : TOOLS }));
   server.setRequestHandler(CallToolRequestSchema, async req => callTool(req.params.name, req.params.arguments));
   return server;
 }
