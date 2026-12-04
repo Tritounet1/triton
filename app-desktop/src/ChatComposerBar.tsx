@@ -17,7 +17,7 @@ import {
 } from "./composerAttachments";
 import { composerTriggers } from "./composerTriggers";
 import { type ChatModelInfo, type ImageModelInfo } from "./hooks/useModelSettings";
-import { ChevronRightIcon, FileIcon, ImageIcon, PlusIcon, XIcon } from "./icons";
+import { ChevronRightIcon, FileIcon, ImageIcon, PinIcon, PlusIcon, XIcon } from "./icons";
 import { modelAvatar } from "./modelFamilies";
 import { ModelPickerDialog } from "./ModelPickerDialog";
 
@@ -234,8 +234,12 @@ export function ChatComposerBar({
           <button
             type="button"
             aria-label={imageMode ? "Modèle image pour cette génération" : "Modèle chat pour cette conversation"}
-            title={pickerValue ?? pickerDefault ?? undefined}
-            className="flex h-[30px] max-w-56 items-center gap-1.5 rounded-lg border border-transparent px-2 font-mono text-xs text-ink-secondary outline-none hover:bg-raised focus-visible:border-brand"
+            title={
+              !imageMode && conversationChatModel
+                ? `${conversationChatModel} · modèle fixé pour cette conversation`
+                : (pickerValue ?? pickerDefault ?? undefined)
+            }
+            className="flex h-[30px] min-w-0 max-w-56 items-center gap-1.5 rounded-lg border border-transparent px-2 font-mono text-xs text-ink-secondary outline-none hover:bg-raised focus-visible:border-brand"
             onClick={(event) => {
               event.stopPropagation();
               setIsPickerOpen(true);
@@ -243,6 +247,9 @@ export function ChatComposerBar({
           >
             <Avatar name={pickerAvatar.name} src={pickerAvatar.logo} size={16} tooltip={false} />
             <span className="truncate">{pickerLabel}</span>
+            {!imageMode && conversationChatModel && (
+              <PinIcon filled className="h-3 w-3 shrink-0 text-brand-text" />
+            )}
             <ChevronRightIcon className="h-3 w-3 shrink-0 rotate-90" />
           </button>
           <ModelPickerDialog
@@ -265,17 +272,8 @@ export function ChatComposerBar({
               else onConversationChatModelChange(model);
             }}
           />
-          {(imageMode || conversationChatModel) && (
-            <Badge
-              variant={imageMode ? "warning" : "neutral"}
-              label={
-                imageMode
-                  ? oneShotImageModel
-                    ? "Modèle temporaire"
-                    : "Image"
-                  : "Modèle de la conversation"
-              }
-            />
+          {imageMode && (
+            <Badge variant="warning" label={oneShotImageModel ? "Modèle temporaire" : "Image"} />
           )}
         </>
       }
