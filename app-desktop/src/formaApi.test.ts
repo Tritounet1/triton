@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   fetchFormaStatus,
   formaSceneFileUrl,
+  formaToolImageUrl,
   isFormaShowSceneTool,
   latestFormaScene,
   parseShowSceneResult,
@@ -154,5 +155,35 @@ describe("fetchFormaStatus", () => {
     await expect(fetchFormaStatus()).resolves.toBe(false);
     vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("offline"))));
     await expect(fetchFormaStatus()).resolves.toBe(false);
+  });
+});
+
+describe("formaToolImageUrl", () => {
+  const sid = "2026-12-04_150500-abc";
+
+  it("points an anim_preview result to its kept contact sheet", () => {
+    const result = 'OK clip "walk" at t = 0s, 0.5s\n{"preview_id":"preview-0003","conversation_id":"x","clip":"walk"}';
+    expect(formaToolImageUrl("mcp__forma__anim_preview", result, sid)).toMatch(
+      /\/forma\/sessions\/2026-12-04_150500-abc\/previews\/preview-0003\.png$/,
+    );
+  });
+
+  it("prefers the contact sheet of anim_show and falls back to the scene render", () => {
+    const withSheet = 'OK animated\n{"scene_id":"scene-002","preview_id":"preview-0004"}';
+    expect(formaToolImageUrl("mcp__forma__anim_show", withSheet, sid)).toMatch(/previews\/preview-0004\.png$/);
+    const older = 'OK animated\n{"scene_id":"scene-002"}';
+    expect(formaToolImageUrl("mcp__forma__anim_show", older, sid)).toMatch(/scenes\/scene-002\.png$/);
+  });
+
+  it("shows the render of show_scene", () => {
+    expect(formaToolImageUrl("mcp__forma__show_scene", 'OK\n{"scene_id":"scene-001"}', sid)).toMatch(
+      /scenes\/scene-001\.png$/,
+    );
+  });
+
+  it("ignores other tools, errors and unsafe ids", () => {
+    expect(formaToolImageUrl("mcp__forma__anim_check", '{"preview_id":"preview-0001"}', sid)).toBeNull();
+    expect(formaToolImageUrl("mcp__forma__anim_preview", "ERR: no clip", sid)).toBeNull();
+    expect(formaToolImageUrl("mcp__forma__anim_preview", '{"preview_id":"../../etc"}', sid)).toBeNull();
   });
 });

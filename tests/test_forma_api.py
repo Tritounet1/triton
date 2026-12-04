@@ -18,6 +18,7 @@ from triton.tools import TOOLS_REGISTRY, Tool
 
 SESSION = "2026-12-03_101010-abcdef1234"
 GLB = b"glTF\x02\x00\x00\x00fake-glb"
+PNG = b"\x89PNG\r\n\x1a\nfake-png"
 
 
 class _FakeForma(BaseHTTPRequestHandler):
@@ -70,6 +71,13 @@ class _FakeForma(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(GLB)))
             self.end_headers()
             self.wfile.write(GLB)
+            return None
+        if self.path == f"/conversations/{SESSION}/previews/preview-0001.png":
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(PNG)))
+            self.end_headers()
+            self.wfile.write(PNG)
             return None
         if self.command == "DELETE" and self.path == f"/conversations/{SESSION}":
             return self._send(200, {"ok": True})
@@ -200,9 +208,28 @@ def test_scene_files_are_streamed_with_a_download_name(web_client):
     assert f'filename="{SESSION}-scene-001.glb"' in response.headers["content-disposition"]
 
 
+def test_preview_sheets_are_streamed_inline(web_client):
+    response = web_client.get(f"/forma/sessions/{SESSION}/previews/preview-0001.png")
+
+    assert response.status_code == 200
+    assert response.content == PNG
+    assert response.headers["content-type"] == "image/png"
+    assert "content-disposition" not in response.headers
+
+
+def test_missing_preview_is_a_404(web_client):
+    response = web_client.get(f"/forma/sessions/{SESSION}/previews/preview-0002.png")
+
+    assert response.status_code == 404
+
+
 @pytest.mark.parametrize(
     "path",
     [
+        f"/forma/sessions/{SESSION}/previews/preview-1.png",
+        f"/forma/sessions/{SESSION}/previews/preview-0001.glb",
+        f"/forma/sessions/{SESSION}/previews/scene-001.png",
+        f"/forma/sessions/{SESSION}/previews/..%2Fscenes%2Fscene-001.png",
         f"/forma/sessions/{SESSION}/scenes/scene-1.glb",
         f"/forma/sessions/{SESSION}/scenes/scene-001.obj",
         f"/forma/sessions/{SESSION}/scenes/..%2Fsecret.glb",

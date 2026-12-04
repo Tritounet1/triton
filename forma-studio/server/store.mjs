@@ -3,8 +3,10 @@ import { join } from 'node:path';
 
 export const CONV_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 export const SCENE_ID_RE = /^scene-\d{3,6}$/;
+export const PREVIEW_ID_RE = /^preview-\d{3,6}$/;
 export const validConvId = id => typeof id === 'string' && CONV_ID_RE.test(id);
 export const validSceneId = id => typeof id === 'string' && SCENE_ID_RE.test(id);
+export const validPreviewId = id => typeof id === 'string' && PREVIEW_ID_RE.test(id);
 
 function writeJson(file, obj) {
   const tmp = `${file}.${process.pid}.tmp`;
@@ -81,6 +83,22 @@ export class Store {
     const dir = this.sceneDir(id);
     mkdirSync(dir, { recursive: true });
     for (const [ext, bytes] of Object.entries(files)) if (bytes) writeFileSync(join(dir, `${sceneId}.${ext}`), bytes);
+  }
+
+  writePreview(conv, png) {
+    conv.previews = (conv.previews || 0) + 1;
+    const previewId = `preview-${String(conv.previews).padStart(4, '0')}`;
+    const dir = join(this.convDir(conv.id), 'previews');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, `${previewId}.png`), png);
+    this.save(conv);
+    return previewId;
+  }
+
+  previewPath(id, previewId) {
+    if (!validConvId(id) || !validPreviewId(previewId)) return null;
+    const p = join(this.convDir(id), 'previews', `${previewId}.png`);
+    return existsSync(p) ? p : null;
   }
 
   scenePath(id, sceneId, ext) {

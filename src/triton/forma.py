@@ -13,6 +13,7 @@ VERSION_PATTERN = re.compile(
     r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$"
 )
 SCENE_FILE_PATTERN = re.compile(r"^(scene-\d{3,6})\.(glb|png|stl)$")
+PREVIEW_FILE_PATTERN = re.compile(r"^(preview-\d{3,6})\.png$")
 SCENE_CONTENT_TYPES = {"glb": "model/gltf-binary", "png": "image/png", "stl": "model/stl"}
 DEFAULT_TIMEOUT = 30.0
 INSTALL_TIMEOUT = 330.0

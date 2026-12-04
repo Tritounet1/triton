@@ -16,6 +16,7 @@ const glbJson = glb => JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).to
 test('animation tools: pivot, clip, preview, check, show, replay on a new model', { skip }, async () => {
   const client = await mcpClient(t.base);
   assert.match(client.getInstructions(), /Animation tools \(tritou-anim\)/);
+  assert.match(client.getInstructions(), /# Model for animation[\s\S]*each wheel and each road wheel/);
   const { tools } = await client.listTools();
   for (const name of ['anim_inspect', 'anim_apply', 'anim_preview', 'anim_check', 'anim_show', 'anim_reset']) {
     assert.ok(tools.some(x => x.name === name), name);
@@ -53,6 +54,14 @@ test('animation tools: pivot, clip, preview, check, show, replay on a new model'
   assert.match(textOf(r), /clip "spin" at t = 0s, 1s, 2s, 3s/);
   const sheet = r.content.find(c => c.type === 'image');
   assert.equal(Buffer.from(sheet.data, 'base64').subarray(1, 4).toString(), 'PNG');
+  const preview = JSON.parse(textOf(r).split('\n').at(-1));
+  assert.equal(preview.preview_id, 'preview-0001');
+  assert.equal(preview.clip, 'spin');
+  const stored = Buffer.from(await (await t.req(preview.urls.png)).arrayBuffer());
+  assert.deepEqual(stored, Buffer.from(sheet.data, 'base64'));
+  assert.equal((await t.req('/conversations/anim_conv/previews/preview-0099.png')).status, 404);
+  assert.equal((await t.req('/conversations/anim_conv/previews/..%2Fscenes%2Fscene-001.png')).status, 400);
+  assert.equal((await t.req('/conversations/anim_conv/previews/scene-001.png')).status, 400);
 
   r = await call(client, 'anim_check', { clip: 'spin' });
   assert.ok(!r.isError, textOf(r));
@@ -69,6 +78,8 @@ test('animation tools: pivot, clip, preview, check, show, replay on a new model'
   const info = JSON.parse(textOf(r).split('\n').at(-1));
   assert.equal(info.scene_id, 'scene-002');
   assert.deepEqual(info.clips, ['spin']);
+  assert.equal(info.preview_id, 'preview-0002');
+  assert.equal((await t.req(`/conversations/anim_conv/previews/${info.preview_id}.png`)).status, 200);
   const glb = Buffer.from(await (await t.req(info.urls.glb)).arrayBuffer());
   const json = glbJson(glb);
   assert.deepEqual(json.animations.map(a => a.name), ['spin']);
@@ -115,7 +126,7 @@ test('animation tools are hidden without the binary', async () => {
     const client = await mcpClient(plain.base);
     const { tools } = await client.listTools();
     assert.ok(!tools.some(x => x.name.startsWith('anim_')));
-    assert.doesNotMatch(client.getInstructions(), /tritou-anim/);
+    assert.doesNotMatch(client.getInstructions(), /tritou-anim|Model for animation/);
     const health = await (await fetch(`${plain.base}/health`)).json();
     assert.equal(health.anim, null);
     await client.close();

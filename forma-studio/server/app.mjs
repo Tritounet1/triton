@@ -3,7 +3,7 @@ import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { join } from 'node:path';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { Store, validConvId, validSceneId } from './store.mjs';
+import { Store, validConvId, validPreviewId, validSceneId } from './store.mjs';
 import { Versions } from './versions.mjs';
 import { EngineHost } from './engine.mjs';
 import { createToolRunner, createMcpServer } from './tools.mjs';
@@ -164,6 +164,18 @@ export async function createApp({
         return sendJson(res, 200, { ok: true, deleted: v });
       }
       throw new HttpError(405, 'method not allowed');
+    }
+
+    m = /^\/conversations\/([^/]+)\/previews\/([^/]+)$/.exec(path);
+    if (m) {
+      if (method !== 'GET') throw new HttpError(405, 'method not allowed');
+      let id;
+      try { id = decodeURIComponent(m[1]); } catch { throw new HttpError(400, 'invalid conversation id'); }
+      const pm = /^([^.]+)\.png$/.exec(m[2]);
+      if (!validConvId(id) || !pm || !validPreviewId(pm[1])) throw new HttpError(400, 'invalid preview file');
+      const p = store.previewPath(id, pm[1]);
+      if (!p) throw new HttpError(404, 'not found');
+      return sendFile(res, p, 'png');
     }
 
     m = /^\/conversations\/([^/]+)(?:\/scenes(?:\/([^/]+))?)?$/.exec(path);

@@ -11,6 +11,7 @@ from triton.forma import (
     ACTIVATE_TIMEOUT,
     FORMA_SERVER_NAME,
     INSTALL_TIMEOUT,
+    PREVIEW_FILE_PATTERN,
     SCENE_CONTENT_TYPES,
     SCENE_FILE_PATTERN,
     FormaConfig,
@@ -139,22 +140,10 @@ def list_scenes(session_id: str, request: Request) -> Response:
     return JSONResponse(payload)
 
 
-@router.get("/forma/sessions/{session_id}/scenes/{filename}", tags=["Forma"])
-def get_scene_file(session_id: str, filename: str) -> Response:
-    conversation_id = _conversation_id(session_id)
-    match = SCENE_FILE_PATTERN.fullmatch(filename)
-    if match is None:
-        raise HTTPException(400, "invalid scene file")
-    scene_id, ext = match.group(1), match.group(2)
+def _stream_file(path: str, media_type: str, headers: dict[str, str]) -> Response:
     config = _config()
     try:
-        upstream = forma_request(
-            config,
-            "GET",
-            f"/conversations/{conversation_id}/scenes/{scene_id}.{ext}",
-            timeout=60.0,
-            stream=True,
-        )
+        upstream = forma_request(config, "GET", path, timeout=60.0, stream=True)
     except requests.RequestException as exc:
         raise HTTPException(502, "forma-studio is unreachable") from exc
     if not upstream.ok:
@@ -169,11 +158,38 @@ def get_scene_file(session_id: str, filename: str) -> Response:
         finally:
             upstream.close()
 
-    headers = {"Content-Disposition": f'attachment; filename="{session_id}-{scene_id}.{ext}"'}
     length = upstream.headers.get("Content-Length")
     if length is not None and length.isdigit():
-        headers["Content-Length"] = length
-    return StreamingResponse(body(), media_type=SCENE_CONTENT_TYPES[ext], headers=headers)
+        headers = {**headers, "Content-Length": length}
+    return StreamingResponse(body(), media_type=media_type, headers=headers)
+
+
+@router.get("/forma/sessions/{session_id}/scenes/{filename}", tags=["Forma"])
+def get_scene_file(session_id: str, filename: str) -> Response:
+    conversation_id = _conversation_id(session_id)
+    match = SCENE_FILE_PATTERN.fullmatch(filename)
+    if match is None:
+        raise HTTPException(400, "invalid scene file")
+    scene_id, ext = match.group(1), match.group(2)
+    return _stream_file(
+        f"/conversations/{conversation_id}/scenes/{scene_id}.{ext}",
+        SCENE_CONTENT_TYPES[ext],
+        {"Content-Disposition": f'attachment; filename="{session_id}-{scene_id}.{ext}"'},
+    )
+
+
+@router.get("/forma/sessions/{session_id}/previews/{filename}", tags=["Forma"])
+def get_preview_file(session_id: str, filename: str) -> Response:
+    conversation_id = _conversation_id(session_id)
+    match = PREVIEW_FILE_PATTERN.fullmatch(filename)
+    if match is None:
+        raise HTTPException(400, "invalid preview file")
+    preview_id = match.group(1)
+    return _stream_file(
+        f"/conversations/{conversation_id}/previews/{preview_id}.png",
+        "image/png",
+        {"Cache-Control": "private, max-age=31536000, immutable"},
+    )
 
 
 def delete_session_scenes(session_id: str) -> None:

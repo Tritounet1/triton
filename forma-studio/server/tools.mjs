@@ -155,7 +155,16 @@ export const ANIM_TOOLS = [
   },
 ];
 
-export const ANIM_INSTRUCTIONS = `# Animation tools (tritou-anim)
+export const ANIM_INSTRUCTIONS = `# Model for animation
+Models made here can be animated afterwards, and an animation can only move whole parts. So while modeling a vehicle, a machine, a character or anything with moving pieces, make EVERY piece that could move on its own a separate named part:
+- each wheel and each road wheel (wheel_1_l, wheel_2_l, ... wheel_1_r), its hub separate or not, never all the wheels of a side in one part;
+- each hatch, door, lid and flap, as its own part, so it can swing on its hinge edge;
+- turret, mantlet, barrel, remote weapon station, radar, antenna, arm, leg, head, fingers of a gripper...
+- for repeated pieces build one template (\`_wheel = cyl(...) | mat(...)\`) and place copies as separate parts (\`wheel_1_l = _wheel | move(...)\`) instead of \`at=[...]\`, \`array()\` or \`radial()\` inside a single part, and never \`add()\` a moving piece into its support.
+- name sides with _l (left) and _r (right) and number repeated pieces from front to back.
+Static detail (bolts, plates, camouflage, stowage) can stay merged.
+
+# Animation tools (tritou-anim)
 The anim_* tools animate the latest scene saved with show_scene, by moving its parts rigidly. Each part is one node.
 - AXES: animation uses glTF axes, Y up. Forma X stays X, Forma Z (up) is glTF Y, Forma Y is glTF -Z. A turret yaw is a rotation around Y; a wheel whose axle runs along Forma Y rolls around glTF Z; bounds and pivots from anim_inspect are in glTF axes.
 - Order: anim_inspect, then pivots (set_pivot) and hierarchy (parent) BEFORE clips. A pivot is the point a part turns around: turret = anchor bottom, wheel = center, door = hinge edge, arm = top. Parent parts that move together (barrel -> mantlet -> turret, hub -> wheel, hand -> arm); parenting never moves a part.
@@ -314,7 +323,9 @@ export function createToolRunner({ host, store, anim = null }) {
           zoom: num(args.zoom, undefined, 0.05, 50),
         });
         const head = `OK ${clip ? `clip "${clip}"` : 'rest pose'} at t = ${r.times.map(t => `${r3(t)}s`).join(', ')} (left to right, top to bottom)`;
-        return { content: [{ type: 'text', text: [head, ...cur.notes].join('\n') }, { type: 'image', data: Buffer.from(r.png).toString('base64'), mimeType: 'image/png' }] };
+        const previewId = store.writePreview(state, r.png);
+        const info = JSON.stringify({ preview_id: previewId, conversation_id: conv, clip: clip ?? null, times: r.times.map(r3), urls: { png: `/conversations/${conv}/previews/${previewId}.png` } });
+        return { content: [{ type: 'text', text: [head, ...cur.notes, info].join('\n') }, { type: 'image', data: Buffer.from(r.png).toString('base64'), mimeType: 'image/png' }] };
       }
       case 'anim_check': {
         if (typeof args.clip !== 'string' || !args.clip) return text('ERR: clip is required', true);
@@ -360,10 +371,11 @@ export function createToolRunner({ host, store, anim = null }) {
         };
         state.scenes.push(meta);
         store.save(state);
+        const previewId = store.writePreview(state, sheet.png);
         const lines = [
           `OK animated scene ${id} "${meta.title}" from ${cur.base.id}: ${clips.map(c => `${c.name} (${c.duration}s${c.loop ? ', loop' : ''})`).join(', ')}. Contact sheet of "${first}" below.`,
           ...cur.notes,
-          JSON.stringify({ scene_id: id, conversation_id: conv, title: meta.title, parts: meta.part_count, triangles: meta.triangles, clips: clips.map(c => c.name), urls: meta.urls }),
+          JSON.stringify({ scene_id: id, conversation_id: conv, title: meta.title, parts: meta.part_count, triangles: meta.triangles, clips: clips.map(c => c.name), preview_id: previewId, urls: meta.urls }),
         ];
         return { content: [{ type: 'text', text: lines.join('\n') }, { type: 'image', data: Buffer.from(sheet.png).toString('base64'), mimeType: 'image/png' }] };
       }

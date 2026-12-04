@@ -13,20 +13,26 @@ import {
 } from "./chatMessages";
 import { EditFileDiff, EditFileEdits } from "./EditFileDiff";
 import { formatArgs } from "./format";
-import { isFormaShowSceneTool, parseShowSceneResult } from "./formaApi";
+import { formaToolImageUrl, isFormaShowSceneTool, parseShowSceneResult } from "./formaApi";
+import FormaToolImage from "./FormaToolImage";
 import { CubeIcon } from "./icons";
 
 export interface ToolResultDetailOptions {
   onOpenFormaScene?: (sceneId: string) => void;
+  formaSessionId?: string;
+  onPreviewImage?: (src: string) => void;
 }
 
 export function toolResultDetail(t: ToolCallLike, options: ToolResultDetailOptions = {}): ReactNode {
-  const { onOpenFormaScene } = options;
+  const { onOpenFormaScene, formaSessionId, onPreviewImage } = options;
+  const imageUrl = formaSessionId ? formaToolImageUrl(t.tool, t.result, formaSessionId) : null;
+  const image = imageUrl ? <FormaToolImage key={imageUrl} src={imageUrl} onPreviewImage={onPreviewImage} /> : null;
   if (onOpenFormaScene && isFormaShowSceneTool(t.tool)) {
     const scene = parseShowSceneResult(t.result);
     if (scene) {
       return (
         <div className="flex flex-col gap-2">
+          {image}
           <div>
             <Button
               label="Ouvrir dans la visionneuse 3D"
@@ -57,10 +63,17 @@ export function toolResultDetail(t: ToolCallLike, options: ToolResultDetailOptio
   }
   const result =
     t.tool === "web_search" ? stripWebSearchSource(t.result) : t.result;
-  return (
+  const text = (
     <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-lg border border-line bg-ground px-2.5 py-2 font-mono text-xs text-ink-secondary">
       {result}
     </pre>
+  );
+  if (!image) return text;
+  return (
+    <div className="flex flex-col gap-2">
+      {image}
+      {text}
+    </div>
   );
 }
 
