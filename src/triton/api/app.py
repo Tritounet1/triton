@@ -265,6 +265,7 @@ async def require_local_api_token(request: Request, call_next):
             is_public = (
                 request.url.path in state.WEB_AUTH_PUBLIC_PATHS
                 or request.url.path.startswith("/assets/")
+                or (request.method == "GET" and state.is_web_page_path(request.url.path))
             )
             if not is_public and not request.session.get("web_authenticated"):
                 response = Response(

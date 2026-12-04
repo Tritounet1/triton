@@ -518,6 +518,43 @@ def test_web_profile_serves_the_client_before_login(monkeypatch, tmp_path):
     assert "text/html" in response.headers["content-type"]
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/c/2026-12-04_170000-abc",
+        "/journal",
+        "/journal/conversations/x",
+        "/recherche",
+        "/taches/t1",
+    ],
+)
+def test_web_profile_serves_the_client_on_page_urls_before_login(monkeypatch, tmp_path, path):
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "WEB_AUTH_CONFIG", _web_auth_config())
+    (tmp_path / "index.html").write_text("<main>Triton</main>")
+    monkeypatch.setattr(state, "WEB_FRONTEND_DIR", tmp_path)
+
+    with TestClient(server.app) as client:
+        response = client.get(path)
+
+    assert response.status_code == 200
+    assert response.text == "<main>Triton</main>"
+
+
+def test_web_profile_keeps_api_routes_private_next_to_page_urls(monkeypatch, tmp_path):
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "WEB_AUTH_CONFIG", _web_auth_config())
+    (tmp_path / "index.html").write_text("<main>Triton</main>")
+    monkeypatch.setattr(state, "WEB_FRONTEND_DIR", tmp_path)
+
+    with TestClient(server.app) as client:
+        sessions = client.get("/sessions")
+        lookalike = client.get("/cache")
+
+    assert sessions.status_code == 401
+    assert lookalike.status_code == 401
+
+
 def test_web_profile_serves_frontend_images_after_login(monkeypatch, tmp_path):
     monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
     monkeypatch.setattr(state, "WEB_AUTH_CONFIG", _web_auth_config())

@@ -24,6 +24,11 @@ FORMA_CONFIG = load_forma_config() if DEPLOYMENT_PROFILE is DeploymentProfile.WE
 TRITUNNEL_CONFIG = load_tritunnel_config() if DEPLOYMENT_PROFILE is DeploymentProfile.WEB else None
 WEB_AUTH_PUBLIC_PATHS = {"/", "/auth/login", "/auth/session", "/health"}
 WEB_FRONTEND_DIR = Path(__file__).resolve().parents[3] / "app-desktop" / "dist"
+WEB_PAGE_PATHS = ("/c", "/recherche", "/taches", "/journal")
+
+
+def is_web_page_path(path: str) -> bool:
+    return any(path == page or path.startswith(f"{page}/") for page in WEB_PAGE_PATHS)
 
 
 @dataclass

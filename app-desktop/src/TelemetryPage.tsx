@@ -30,8 +30,10 @@ import { TelemetryDetail } from "./TelemetryDetail";
 import { TelemetryEvents, type EventFilters } from "./TelemetryEvents";
 import { TelemetryOverview } from "./TelemetryOverview";
 import { TelemetrySessionList, TelemetryTrace } from "./TelemetryConversations";
+import { navigate, type JournalTab, type Route } from "./router";
 
-type Tab = "overview" | "events" | "conversations";
+type Tab = JournalTab;
+type JournalRoute = Extract<Route, { page: "journal" }>;
 
 const TABS: { value: Tab; label: string }[] = [
   { value: "overview", label: "Vue d'ensemble" },
@@ -44,7 +46,7 @@ const PAGE_SIZE = 150;
 interface TelemetryPageProps {
   onBack: () => void;
   onOpenSession: (sessionId: string) => void;
-  focusSessionId?: string | null;
+  route: JournalRoute;
 }
 
 function useNow(active: boolean): number {
@@ -169,8 +171,14 @@ function SettingsDialog({ isOpen, onClose: close, onCleared }: { isOpen: boolean
   );
 }
 
-export function TelemetryPage({ onBack, onOpenSession, focusSessionId = null }: TelemetryPageProps) {
-  const [tab, setTab] = useState<Tab>(focusSessionId ? "conversations" : "overview");
+export function TelemetryPage({ onBack, onOpenSession, route }: TelemetryPageProps) {
+  const { tab, sessionId: traceSessionId, eventId: selectedEventId } = route;
+  const go = (patch: Partial<Omit<JournalRoute, "page">>, replace = false) => {
+    navigate({ ...route, ...patch }, { replace });
+  };
+  const setSelectedEventId = (eventId: number | null) => {
+    go({ eventId }, true);
+  };
   const [period, setPeriod] = useState<Period>("24h");
   const [live, setLive] = useState(true);
   const now = useNow(true);
@@ -183,10 +191,8 @@ export function TelemetryPage({ onBack, onOpenSession, focusSessionId = null }: 
   const [loadedQuery, setLoadedQuery] = useState<unknown>(null);
   const [hasMore, setHasMore] = useState(false);
   const [sessions, setSessions] = useState<SessionActivity[] | null>(null);
-  const [traceSessionId, setTraceSessionId] = useState<string | null>(focusSessionId);
   const [traceSession, setTraceSession] = useState<SessionActivity | null>(null);
   const [trace, setTrace] = useState<SessionTrace | null>(null);
-  const [selectedEventId, setSelectedEventId] = useState<number | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const periodSeconds = PERIODS.find((p) => p.value === period)?.seconds ?? 86400;
 
@@ -311,14 +317,13 @@ export function TelemetryPage({ onBack, onOpenSession, focusSessionId = null }: 
   };
 
   const openTrace = (sessionId: string, session: SessionActivity | null = null) => {
-    setTab("conversations");
     setTraceSession(session);
-    setTraceSessionId(sessionId);
+    go({ tab: "conversations", sessionId });
   };
 
   const applyFilter = (patch: Partial<EventFilters>) => {
     setFilters({ kindFilter: "all", q: "", ...patch });
-    setTab("events");
+    go({ tab: "events", sessionId: null });
   };
 
   return (
@@ -360,8 +365,7 @@ export function TelemetryPage({ onBack, onOpenSession, focusSessionId = null }: 
               type="button"
               aria-current={tab === item.value ? "page" : undefined}
               onClick={() => {
-                setTab(item.value);
-                if (item.value === "conversations") setTraceSessionId(null);
+                go({ tab: item.value, sessionId: null });
               }}
               className={`border-b-2 pb-2.5 text-[13px] font-medium transition-colors ${
                 tab === item.value ? "border-ink text-primary" : "border-transparent text-ink-secondary hover:text-primary"
@@ -415,7 +419,7 @@ export function TelemetryPage({ onBack, onOpenSession, focusSessionId = null }: 
                   now={now}
                   selectedId={selectedEventId}
                   onSelect={setSelectedEventId}
-                  onBack={() => { setTraceSessionId(null); }}
+                  onBack={() => { go({ sessionId: null }); }}
                   onOpenSession={onOpenSession}
                   onShowEvents={() => { applyFilter({ sessionId: traceSessionId, sessionTitle: trace?.title ?? traceSession?.title }); }}
                 />

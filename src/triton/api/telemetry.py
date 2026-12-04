@@ -14,6 +14,7 @@ from anyio.to_thread import run_sync
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from triton.api import state
 from triton.storage import telemetry
 from triton.storage.projects import load_projects
 from triton.storage.sessions import load_title
@@ -75,7 +76,10 @@ class TelemetryMiddleware:
         skipped = (
             method == "OPTIONS"
             or path.startswith(SKIPPED_PREFIXES)
-            or (method in ("GET", "HEAD") and STATIC_FILE.search(path) is not None)
+            or (
+                method in ("GET", "HEAD")
+                and (STATIC_FILE.search(path) is not None or state.is_web_page_path(path))
+            )
         )
         started_at = time.time()
         clock = time.perf_counter()
