@@ -18,6 +18,7 @@ import {
   type RawSessionMessage,
 } from "./chatMessages";
 import { ChatSidePanel, type OpenFormaScene } from "./ChatSidePanel";
+import { navigate, useRoute } from "./router";
 import { ChatThread } from "./ChatThread";
 import {
   attachmentsFromUserMessage,
@@ -102,20 +103,13 @@ function App() {
   // own bubble (see the "user" group render below).
   const [editingTurnIndex, setEditingTurnIndex] = useState<number | null>(null);
   const [editingText, setEditingText] = useState("");
-  const [view, setView] = useState<
-    "chat" | "task" | "search" | "snapshot_history" | "telemetry"
-  >("chat");
-  const [journalSessionId, setJournalSessionId] = useState<string | null>(null);
+  const route = useRoute();
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const [formaScene, setFormaScene] = useState<OpenFormaScene | null>(null);
   const formaEnabled = useFormaStatus();
   const layout = useLayoutPreferences();
 
   const sessionsApi = useSessions({
-    onNavigate: () => {
-      setView("chat");
-    },
     onConversationReset: resetConversation,
   });
   const { sessionId, loadSessions, startNewSession } = sessionsApi;
@@ -310,8 +304,24 @@ function App() {
   }, [pendingSubagentIdsRef]);
 
   function openTask(id: string) {
-    setActiveTaskId(id);
-    setView("task");
+    navigate({ page: "task", taskId: id });
+  }
+
+  function openChat() {
+    navigate({ page: "chat", sessionId });
+  }
+
+  function openSearch() {
+    navigate({ page: "search" });
+  }
+
+  function openJournal(focusSessionId: string | null = null) {
+    navigate({
+      page: "journal",
+      tab: focusSessionId ? "conversations" : "overview",
+      sessionId: focusSessionId,
+      eventId: null,
+    });
   }
 
   async function copyToClipboard(text: string, index: number) {
@@ -478,7 +488,7 @@ function App() {
       if (!(e.metaKey || e.ctrlKey)) return;
       if (e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setView("search");
+        navigate({ page: "search" });
       } else if (e.key.toLowerCase() === "n") {
         e.preventDefault();
         startNewSession();
@@ -495,14 +505,11 @@ function App() {
       usesMacTitlebarOverlay={usesMacTitlebarOverlay}
       sidebarCollapsed={layout.sidebarCollapsed}
       onToggleSidebar={layout.toggleSidebar}
-      onSearch={() => {
-        setView("search");
-      }}
+      onSearch={openSearch}
       onOpenJournal={() => {
-        setJournalSessionId(null);
-        setView("telemetry");
+        openJournal();
       }}
-      isJournalOpen={view === "telemetry"}
+      isJournalOpen={route.page === "journal"}
       themeMode={layout.themeMode}
       onToggleTheme={layout.toggleTheme}
       onOpenSettings={() => {
@@ -553,53 +560,40 @@ function App() {
             height="fill"
             sideNav={layout.sidebarCollapsed ? undefined : sideNavElement}
           >
-            {view === "task" && activeTaskId && (
-              <TaskView
-                key={activeTaskId}
-                taskId={activeTaskId}
-                onBack={() => {
-                  setView("chat");
-                }}
-              />
+            {route.page === "task" && (
+              <TaskView key={route.taskId} taskId={route.taskId} onBack={openChat} />
             )}
-            {view === "search" && (
+            {route.page === "search" && (
               <SearchPage
-                onBack={() => {
-                  setView("chat");
-                }}
+                onBack={openChat}
                 onSelectSession={sessionsApi.switchSession}
                 onSelectTask={openTask}
                 onSelectProject={(projectId) => {
-                  setView("chat");
+                  openChat();
                   setActiveProjectId(projectId);
                   setOpenFile(null);
                 }}
               />
             )}
-            {view === "telemetry" && (
+            {route.page === "journal" && (
               <TelemetryPage
-                key={journalSessionId ?? "journal"}
-                focusSessionId={journalSessionId}
-                onBack={() => {
-                  setView("chat");
-                }}
+                route={route}
+                onBack={openChat}
                 onOpenSession={sessionsApi.switchSession}
               />
             )}
-            {view === "snapshot_history" && sessionId && (
+            {route.page === "history" && (
               <SnapshotHistoryView
-                key={sessionId}
-                sessionId={sessionId}
-                onBack={() => {
-                  setView("chat");
-                }}
+                key={route.sessionId}
+                sessionId={route.sessionId}
+                onBack={openChat}
                 onRestored={() => {
                   setFileRefreshTick((t) => t + 1);
-                  setView("chat");
+                  openChat();
                 }}
               />
             )}
-            {view === "chat" && (
+            {route.page === "chat" && (
               <div
                 className="relative flex h-full min-h-0"
                 {...attachments.dropZoneHandlers}
@@ -624,8 +618,7 @@ function App() {
                   onOpenJournal={
                     sessionId
                       ? () => {
-                          setJournalSessionId(sessionId);
-                          setView("telemetry");
+                          openJournal(sessionId);
                         }
                       : undefined
                   }
@@ -755,7 +748,7 @@ function App() {
                     fileRefreshTick={fileRefreshTick}
                     sessionId={sessionId}
                     onOpenHistory={() => {
-                      setView("snapshot_history");
+                      if (sessionId) navigate({ page: "history", sessionId });
                     }}
                     tasks={tasks.backgroundTasks}
                     onOpenTask={openTask}

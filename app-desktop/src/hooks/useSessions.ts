@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { API_BASE } from "../api";
 import { formatSessionLabel } from "../chatMessages";
+import { currentRoute, navigate, onRouteChange, routeSessionId } from "../router";
 
 export interface Session {
   id: string;
@@ -12,26 +13,61 @@ export interface Session {
 export const SESSION_STORAGE_KEY = "triton_session_id";
 
 interface UseSessionsOptions {
-  onNavigate: () => void;
   onConversationReset: (sessionId: string | null, projectId: string | null) => void;
 }
 
-export function useSessions({ onNavigate, onConversationReset }: UseSessionsOptions) {
-  const [sessionId, setSessionId] = useState<string | null>(() =>
-    localStorage.getItem(SESSION_STORAGE_KEY),
-  );
+function initialSessionId(): string | null {
+  const fromRoute = routeSessionId(currentRoute());
+  if (fromRoute) {
+    localStorage.setItem(SESSION_STORAGE_KEY, fromRoute);
+    return fromRoute;
+  }
+  const stored = localStorage.getItem(SESSION_STORAGE_KEY);
+  if (fromRoute === null && stored) navigate({ page: "chat", sessionId: stored }, { replace: true });
+  return stored;
+}
+
+export function useSessions({ onConversationReset }: UseSessionsOptions) {
+  const [sessionId, setSessionId] = useState<string | null>(initialSessionId);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [editingValue, setEditingValue] = useState("");
   const [deletingSession, setDeletingSession] = useState<Session | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const onNavigateRef = useRef(onNavigate);
   const onConversationResetRef = useRef(onConversationReset);
+  const sessionIdRef = useRef(sessionId);
+  const sessionsRef = useRef(sessions);
   useEffect(() => {
-    onNavigateRef.current = onNavigate;
     onConversationResetRef.current = onConversationReset;
+    sessionsRef.current = sessions;
   });
+
+  const applySession = useCallback((id: string | null, projectId: string | null) => {
+    sessionIdRef.current = id;
+    setSessionId(id);
+    if (id) localStorage.setItem(SESSION_STORAGE_KEY, id);
+    else localStorage.removeItem(SESSION_STORAGE_KEY);
+    onConversationResetRef.current(id, projectId);
+  }, []);
+
+  useEffect(
+    () =>
+      onRouteChange(() => {
+        const id = routeSessionId(currentRoute());
+        if (id === undefined || id === sessionIdRef.current) return;
+        applySession(id, sessionsRef.current.find((s) => s.id === id)?.project_id ?? null);
+      }),
+    [applySession],
+  );
+
+  useEffect(() => {
+    sessionIdRef.current = sessionId;
+    const route = currentRoute();
+    if (routeSessionId(route) === undefined || routeSessionId(route) === sessionId) return;
+    if (route.page === "history" && sessionId) navigate({ page: "history", sessionId }, { replace: true });
+    else navigate({ page: "chat", sessionId }, { replace: true });
+  }, [sessionId]);
 
   // returns the loaded list (in addition to updating state) so the initial
   // mount can read the restored session's project_id off it - `setSessions`
@@ -56,28 +92,20 @@ export function useSessions({ onNavigate, onConversationReset }: UseSessionsOpti
   }, []);
 
   function switchSession(id: string) {
-    onNavigateRef.current();
-    if (id === sessionId) return;
-    setSessionId(id);
-    localStorage.setItem(SESSION_STORAGE_KEY, id);
-    onConversationResetRef.current(
-      id,
-      sessions.find((s) => s.id === id)?.project_id ?? null,
-    );
+    if (id !== sessionIdRef.current) {
+      applySession(id, sessions.find((s) => s.id === id)?.project_id ?? null);
+    }
+    navigate({ page: "chat", sessionId: id });
   }
 
   const startNewSession = useCallback(() => {
-    onNavigateRef.current();
-    setSessionId(null);
-    localStorage.removeItem(SESSION_STORAGE_KEY);
-    onConversationResetRef.current(null, null);
-  }, []);
+    applySession(null, null);
+    navigate({ page: "chat", sessionId: null });
+  }, [applySession]);
 
   function startProjectSession(projectId: string) {
-    onNavigateRef.current();
-    setSessionId(null);
-    localStorage.removeItem(SESSION_STORAGE_KEY);
-    onConversationResetRef.current(null, projectId);
+    applySession(null, projectId);
+    navigate({ page: "chat", sessionId: null });
   }
 
   function startRename(session: Session) {
