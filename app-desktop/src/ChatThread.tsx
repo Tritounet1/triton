@@ -193,7 +193,7 @@ export function ChatThread({
                       </div>
                     </div>
                   ) : (
-                    group.msg.text
+                    <div className="whitespace-pre-wrap break-words">{group.msg.text}</div>
                   )}
                 </ChatMessageBubble>
               </ChatMessage>
