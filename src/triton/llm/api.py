@@ -2,7 +2,7 @@ import os
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from typing import cast
+from typing import Any, cast
 
 import requests
 from dotenv import load_dotenv
@@ -253,10 +253,22 @@ def generate_image(
     return ImageGenerationResult(images=images, model=selected_model)
 
 
+def _request_options(
+    tools: list[ChatCompletionToolParam] | None, reasoning_effort: str | None
+) -> dict[str, Any]:
+    options: dict[str, Any] = {}
+    if tools:
+        options["tools"] = tools
+    if reasoning_effort:
+        options["extra_body"] = {"reasoning": {"effort": reasoning_effort}}
+    return options
+
+
 def call_chat(
     messages: list[ChatCompletionMessageParam],
     tools: list[ChatCompletionToolParam] | None = None,
     model: str | None = None,
+    reasoning_effort: str | None = None,
 ) -> ChatResult:
     """`model` overrides the currently selected model (settings.json) for
     this call only - used by orchestrator.py, where each role runs a
@@ -265,23 +277,15 @@ def call_chat(
     does."""
     model = model or get_model()
     provider_messages = _provider_messages(messages)
-    if tools:
-        resp = _with_retry(
-            lambda: _client().chat.completions.create(
-                model=model,
-                messages=provider_messages,
-                tools=tools,
-                max_tokens=MAX_TOKENS,
-            )
+    options = _request_options(tools, reasoning_effort)
+    resp = _with_retry(
+        lambda: _client().chat.completions.create(
+            model=model,
+            messages=provider_messages,
+            max_tokens=MAX_TOKENS,
+            **options,
         )
-    else:
-        resp = _with_retry(
-            lambda: _client().chat.completions.create(
-                model=model,
-                messages=provider_messages,
-                max_tokens=MAX_TOKENS,
-            )
-        )
+    )
 
     choice = resp.choices[0]
     usage = resp.usage
@@ -300,6 +304,7 @@ def stream_chat(
     messages: list[ChatCompletionMessageParam],
     tools: list[ChatCompletionToolParam] | None = None,
     model: str | None = None,
+    reasoning_effort: str | None = None,
 ) -> Iterator[str | ChatResult]:
     """Calls the model with streaming: yields each chunk of text as it
     arrives, then the full ChatResult once complete (tool calls are never
@@ -320,22 +325,16 @@ def stream_chat(
     model = model or get_model()
     provider_messages = _provider_messages(messages)
 
+    options = _request_options(tools, reasoning_effort)
+
     def _open_stream():
-        if tools:
-            return _client().chat.completions.create(
-                model=model,
-                messages=provider_messages,
-                tools=tools,
-                max_tokens=MAX_TOKENS,
-                stream=True,
-                stream_options={"include_usage": True},
-            )
         return _client().chat.completions.create(
             model=model,
             messages=provider_messages,
             max_tokens=MAX_TOKENS,
             stream=True,
             stream_options={"include_usage": True},
+            **options,
         )
 
     attempt = 0

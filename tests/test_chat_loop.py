@@ -237,7 +237,7 @@ def test_timed_stream_chat_forwards_model_and_logs_session_and_project_ids(monke
     /sessions/{id}/cost later filters model_call events by)."""
     captured_stream_kwargs = {}
 
-    def fake_stream_chat(messages, tools=None, model=None):
+    def fake_stream_chat(messages, tools=None, model=None, reasoning_effort=None):
         captured_stream_kwargs["model"] = model
         yield _result(model=model or "default-model")
 
@@ -264,7 +264,7 @@ def test_timed_stream_chat_forwards_model_and_logs_session_and_project_ids(monke
 def test_timed_stream_chat_defaults_model_and_session_id_to_none(monkeypatch):
     captured_stream_kwargs = {}
 
-    def fake_stream_chat(messages, tools=None, model=None):
+    def fake_stream_chat(messages, tools=None, model=None, reasoning_effort=None):
         captured_stream_kwargs["model"] = model
         yield _result()
 
@@ -277,3 +277,25 @@ def test_timed_stream_chat_defaults_model_and_session_id_to_none(monkeypatch):
     assert captured_stream_kwargs["model"] is None
     assert captured_events[0]["session_id"] is None
     assert captured_events[0]["project_id"] is None
+
+
+def test_summary_asks_for_low_reasoning(monkeypatch):
+    captured: list[object] = []
+
+    def _capture(messages, **kwargs):
+        captured.append(kwargs.get("reasoning_effort"))
+        return ChatResult(
+            content="summary",
+            tool_calls=[],
+            model="test-model",
+            prompt_tokens=1,
+            completion_tokens=1,
+            total_tokens=2,
+        )
+
+    monkeypatch.setattr(chat_loop, "log_event", lambda **_kwargs: None)
+    monkeypatch.setattr(chat_loop, "estimate_cost", lambda *_args: None)
+    monkeypatch.setattr(chat_loop, "call_chat", _capture)
+
+    assert chat_loop.summarize([_user("hi")]) == "summary"
+    assert captured == ["low"]

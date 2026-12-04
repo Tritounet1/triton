@@ -134,3 +134,22 @@ def test_a_real_reply_resets_the_empty_streak(tmp_path, monkeypatch):
 
     assert not any("giving up" in e for e in events)
     assert any("event: done" in e for e in events)
+
+
+def test_a_length_cut_retry_asks_for_less_reasoning_until_the_model_answers(tmp_path, monkeypatch):
+    replies = [_empty_reply(finish_reason="length"), _empty_reply(finish_reason="length")]
+    replies.append(_text_reply("done"))
+    efforts: list[str | None] = []
+
+    def fake_timed_stream_chat(*_args, reasoning_effort=None, **_kwargs):
+        efforts.append(reasoning_effort)
+        yield replies[len(efforts) - 1]
+
+    monkeypatch.setattr(agent_loop, "timed_stream_chat", fake_timed_stream_chat)
+
+    events = list(
+        chat_api.run_chat_stream(_session_path(tmp_path), [{"role": "user", "content": "hi"}])
+    )
+
+    assert efforts == [None, "low", "low"]
+    assert any("event: done" in e for e in events)

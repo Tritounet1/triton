@@ -189,10 +189,11 @@ def to_tool_call_params(
 def timed_call_chat(
     messages: list[ChatCompletionMessageParam],
     tools: list[ChatCompletionToolParam] | None = None,
+    reasoning_effort: str | None = None,
 ) -> ChatResult:
     """Calls the model, timing the call and logging it."""
     start = time.perf_counter()
-    reply = call_chat(messages, tools=tools)
+    reply = call_chat(messages, tools=tools, reasoning_effort=reasoning_effort)
     duration = time.perf_counter() - start
 
     log_event(
@@ -214,6 +215,7 @@ def timed_stream_chat(
     model: str | None = None,
     session_id: str | None = None,
     project_id: str | None = None,
+    reasoning_effort: str | None = None,
 ) -> Iterator[str | ChatResult]:
     """Streaming version of timed_call_chat: relays text chunks as they
     arrive, and logs the call once the final ChatResult is received.
@@ -226,7 +228,7 @@ def timed_stream_chat(
     so the global cost dashboard keeps the original attribution even if the
     project is later deleted and its session marker is cleared."""
     start = time.perf_counter()
-    for event in stream_chat(messages, tools=tools, model=model):
+    for event in stream_chat(messages, tools=tools, model=model, reasoning_effort=reasoning_effort):
         if isinstance(event, str):
             yield event
             continue
@@ -314,7 +316,7 @@ def summarize(old_messages: list[ChatCompletionMessageParam]) -> str:
         },
         {"role": "user", "content": f"summarize this conversation:\n\n{transcript}"},
     ]
-    result = timed_call_chat(summary_request)
+    result = timed_call_chat(summary_request, reasoning_effort="low")
     return result.content or "(empty summary)"
 
 
