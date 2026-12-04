@@ -1,5 +1,5 @@
 import { IconButton } from "@astryxdesign/core/IconButton";
-import { CubeIcon, PanelRightIcon } from "./icons";
+import { ActivityIcon, CubeIcon, PanelRightIcon } from "./icons";
 import { ProjectTile } from "./ProjectTile";
 
 export type AgentStatus = "idle" | "running" | "awaiting";
@@ -14,6 +14,7 @@ interface ChatHeaderProps {
   onTogglePanel: () => void;
   onOpenFormaScene?: () => void;
   isFormaSceneOpen?: boolean;
+  onOpenJournal?: () => void;
 }
 
 const STATUS_LABEL: Record<Exclude<AgentStatus, "idle">, string> = {
@@ -31,6 +32,7 @@ export function ChatHeader({
   onTogglePanel,
   onOpenFormaScene,
   isFormaSceneOpen = false,
+  onOpenJournal,
 }: ChatHeaderProps) {
   return (
     <header className="flex min-h-[52px] shrink-0 flex-wrap items-center gap-2.5 border-b border-line bg-surface px-5 py-2">
@@ -81,6 +83,15 @@ export function ChatHeader({
             variant={isFormaSceneOpen ? "secondary" : "ghost"}
             size="sm"
             onClick={onOpenFormaScene}
+          />
+        )}
+        {onOpenJournal && (
+          <IconButton
+            label="Journal de cette conversation"
+            icon={<ActivityIcon />}
+            variant="ghost"
+            size="sm"
+            onClick={onOpenJournal}
           />
         )}
         <IconButton

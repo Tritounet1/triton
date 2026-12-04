@@ -23,6 +23,10 @@
   --triton-warn-icon: light-dark(#fce6d0, #3a2610);
   --triton-ok: light-dark(#1f8a4c, #4cc38a);
   --triton-error: light-dark(#b42318, #f07a6e);
+  --tele-model: light-dark(#257de0, #338ced);
+  --tele-tool: light-dark(#f47230, #e76624);
+  --tele-http: light-dark(#00b894, #00a888);
+  --tele-compression: light-dark(#f2a600, #d28e05);
   --triton-composer-shadow: 0 1px 2px light-dark(#17191e0a, #00000040), 0 8px 24px light-dark(#17191e0d, #00000059);
 }
 
@@ -121,4 +125,37 @@ body {
   border-radius: 5px;
   border: 1px solid currentColor;
   opacity: 0.6;
+}
+
+.telemetry-running {
+  position: relative;
+}
+
+.telemetry-running::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(
+    45deg,
+    rgb(255 255 255 / 0.3) 25%,
+    transparent 25%,
+    transparent 50%,
+    rgb(255 255 255 / 0.3) 50%,
+    rgb(255 255 255 / 0.3) 75%,
+    transparent 75%
+  );
+  background-size: 12px 12px;
+  animation: telemetry-stripes 0.8s linear infinite;
+}
+
+@keyframes telemetry-stripes {
+  to {
+    background-position: 12px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .telemetry-running::after {
+    animation: none;
+  }
 }

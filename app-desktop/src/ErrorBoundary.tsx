@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { sendClientError } from "./clientErrors";
 
 interface Props {
   children: ReactNode;
@@ -20,6 +21,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error("crash React :", error, info.componentStack);
+    sendClientError("react", error, { componentStack: info.componentStack ?? null });
   }
 
   render() {

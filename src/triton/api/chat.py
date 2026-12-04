@@ -1,9 +1,11 @@
 import json
+import time
+import traceback
 from collections.abc import Iterator
 from pathlib import Path
 from typing import cast
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from openai.types.chat import ChatCompletionMessageParam
 from pydantic import BaseModel
@@ -33,6 +35,7 @@ from triton.llm.agent_loop import (
 )
 from triton.llm.api import is_api_key_configured
 from triton.llm.chat_loop import turn_start_indices
+from triton.storage import telemetry
 from triton.storage.logs import current_month_cost
 from triton.storage.projects import get_project
 from triton.storage.sessions import (
@@ -148,6 +151,58 @@ def run_chat_stream(
     first_message: str | None = None,
     force_yolo: bool = False,
     model_override: str | None = None,
+    request_id: str | None = None,
+) -> Iterator[str]:
+    session_id = session_path.stem
+    try:
+        yield from _run_chat_stream(
+            session_path,
+            messages,
+            first_message=first_message,
+            force_yolo=force_yolo,
+            model_override=model_override,
+            request_id=request_id,
+        )
+    except Exception as exc:
+        telemetry.record(
+            "exception",
+            level="error",
+            name=type(exc).__name__,
+            status="exception",
+            session_id=session_id,
+            request_id=request_id,
+            message=f"{type(exc).__name__}: {exc}",
+            data={"where": "chat_stream", "traceback": traceback.format_exc()},
+        )
+        yield sse(
+            "error",
+            {
+                "message": f"erreur interne de Triton ({type(exc).__name__}) : {exc}",
+                "session_id": session_id,
+            },
+        )
+
+
+def _reject(session_id: str, request_id: str | None, reason: str, message: str) -> None:
+    telemetry.record(
+        "chat_rejected",
+        level="warning",
+        name=reason,
+        status="rejected",
+        session_id=session_id,
+        request_id=request_id,
+        message=message,
+    )
+
+
+def _run_chat_stream(
+    session_path: Path,
+    messages: list[ChatCompletionMessageParam],
+    *,
+    first_message: str | None,
+    force_yolo: bool,
+    model_override: str | None,
+    request_id: str | None,
 ) -> Iterator[str]:
     session_id = session_path.stem
 
@@ -161,6 +216,7 @@ def run_chat_stream(
     yield emit("session", {"session_id": session_id})
 
     if not is_api_key_configured():
+        _reject(session_id, request_id, "api_key", "aucune clé API OpenRouter configurée")
         yield emit(
             "error",
             {
@@ -172,6 +228,7 @@ def run_chat_stream(
 
     budget = load_monthly_budget()
     if budget is not None and current_month_cost() > budget:
+        _reject(session_id, request_id, "budget", f"budget mensuel de {budget:.2f} $ dépassé")
         yield emit(
             "error",
             {
@@ -194,9 +251,24 @@ def run_chat_stream(
     session_model = model_override or load_session_model(session_id)
 
     if first_message is not None:
-        title = generate_conversation_title(first_message)
-        save_title(session_path.stem, title)
-        yield emit("title", {"title": title})
+        title_started = time.time()
+        try:
+            title = generate_conversation_title(first_message)
+        except Exception as exc:
+            telemetry.record(
+                "exception",
+                level="warning",
+                started_at=title_started,
+                name=type(exc).__name__,
+                status="title_failed",
+                session_id=session_id,
+                request_id=request_id,
+                message=f"titre non généré - {type(exc).__name__}: {exc}",
+                data={"where": "conversation_title", "traceback": traceback.format_exc()},
+            )
+        else:
+            save_title(session_path.stem, title)
+            yield emit("title", {"title": title})
 
     for event in run_agent_loop(
         messages,
@@ -211,6 +283,7 @@ def run_chat_stream(
         on_loop_exit=lambda: state.CANCELLED_SESSIONS.discard(session_id),
         system_extras=trusted_server_instructions,
         accepts_images=model_accepts_tool_images,
+        request_id=request_id,
     ):
         payload = _sse_payload(event)
         if payload is not None:
@@ -297,7 +370,7 @@ def truncate_before_turn(
 
 
 @router.post("/chat", tags=["Chat"])
-def chat(body: ChatRequest) -> StreamingResponse:
+def chat(body: ChatRequest, request: Request) -> StreamingResponse:
     _require_profile_project_access(body.project_id)
     validate_attachments(body.attachments)
     session_path, messages, is_new = resolve_session(body.session_id, body.project_id)
@@ -311,6 +384,9 @@ def chat(body: ChatRequest) -> StreamingResponse:
     )
 
     stream_kwargs: dict[str, object] = {"first_message": body.message if is_new else None}
+    request_id = getattr(request.state, "request_id", None)
+    if isinstance(request_id, str):
+        stream_kwargs["request_id"] = request_id
     # Keep the legacy no-override call shape too: a few integrations and
     # tests intentionally replace run_chat_stream with the original small
     # signature, and no model argument is needed in the normal path.

@@ -7,6 +7,7 @@ particular I/O model (no Rich, no FastAPI) so it can be reused as-is."""
 
 import json
 import time
+import traceback
 from collections.abc import Iterator
 from typing import cast
 
@@ -17,12 +18,14 @@ from openai.types.chat import (
     ChatCompletionToolParam,
 )
 
-from triton.llm.api import ChatResult, call_chat, stream_chat
+from triton.llm.api import ChatResult, call_chat, get_model, stream_chat
 from triton.llm.pricing import estimate_cost
+from triton.storage import telemetry
 from triton.storage.logs import log_event
 from triton.storage.memory import load_global_memory
 from triton.storage.projects import Project, load_project_memory
 from triton.storage.sessions import load_session_memory
+from triton.storage.settings import load_telemetry_capture_payloads
 
 SYSTEM_PROMPT = "You are a concise and clear assistant."
 # raised from 10, then from 25: a single non-trivial task (e.g. scaffolding
@@ -216,6 +219,7 @@ def timed_stream_chat(
     session_id: str | None = None,
     project_id: str | None = None,
     reasoning_effort: str | None = None,
+    trace: dict[str, object] | None = None,
 ) -> Iterator[str | ChatResult]:
     """Streaming version of timed_call_chat: relays text chunks as they
     arrive, and logs the call once the final ChatResult is received.
@@ -227,26 +231,139 @@ def timed_stream_chat(
     any per-conversation cost total. `project_id` is persisted directly too,
     so the global cost dashboard keeps the original attribution even if the
     project is later deleted and its session marker is cleared."""
+    started_at = time.time()
     start = time.perf_counter()
-    for event in stream_chat(messages, tools=tools, model=model, reasoning_effort=reasoning_effort):
-        if isinstance(event, str):
+    trace_fields = trace or {}
+    pending_id = telemetry.record(
+        "model_call",
+        in_progress=True,
+        started_at=started_at,
+        name=model or get_model(),
+        status="streaming",
+        session_id=session_id,
+        turn_id=_trace_text(trace_fields, "turn_id"),
+        request_id=_trace_text(trace_fields, "request_id"),
+        project_id=project_id,
+        data={
+            "reasoning_effort": reasoning_effort,
+            "message_count": len(messages),
+            "context_chars": estimate_size(messages),
+            **trace_fields,
+        },
+    )
+    try:
+        stream = stream_chat(messages, tools=tools, model=model, reasoning_effort=reasoning_effort)
+        for event in stream:
+            if isinstance(event, str):
+                yield event
+                continue
+            _log_model_call(
+                event,
+                messages=messages,
+                tools=tools,
+                session_id=session_id,
+                project_id=project_id,
+                reasoning_effort=reasoning_effort,
+                trace=trace_fields,
+                started_at=started_at,
+                duration=time.perf_counter() - start,
+                telemetry_id=pending_id,
+            )
             yield event
-            continue
-
-        duration = time.perf_counter() - start
-        log_event(
-            type="model_call",
-            session_id=session_id,
-            project_id=project_id,
-            model=event.model,
-            prompt_tokens=event.prompt_tokens,
-            completion_tokens=event.completion_tokens,
-            total_tokens=event.total_tokens,
-            tool_calls=len(event.tool_calls),
-            duration_seconds=round(duration, 3),
-            cost_usd=estimate_cost(event.model, event.prompt_tokens, event.completion_tokens),
+    except Exception as exc:
+        telemetry.finish(
+            pending_id,
+            level="error",
+            status="error",
+            message=f"{type(exc).__name__}: {exc}",
+            data={"error_type": type(exc).__name__, "traceback": traceback.format_exc()},
         )
-        yield event
+        raise
+    except GeneratorExit:
+        telemetry.finish(pending_id, level="warning", status="aborted")
+        raise
+
+
+def _trace_text(trace: dict[str, object], key: str) -> str | None:
+    value = trace.get(key)
+    return value if isinstance(value, str) else None
+
+
+def _log_model_call(
+    event: ChatResult,
+    *,
+    messages: list[ChatCompletionMessageParam],
+    tools: list[ChatCompletionToolParam] | None,
+    session_id: str | None,
+    project_id: str | None,
+    reasoning_effort: str | None,
+    trace: dict[str, object],
+    started_at: float,
+    duration: float,
+    telemetry_id: int | None,
+) -> None:
+    empty = event.content is None and not event.tool_calls
+    log_event(
+        telemetry_id=telemetry_id,
+        type="model_call",
+        session_id=session_id,
+        project_id=project_id,
+        model=event.model,
+        prompt_tokens=event.prompt_tokens,
+        completion_tokens=event.completion_tokens,
+        total_tokens=event.total_tokens,
+        tool_calls=len(event.tool_calls),
+        duration_seconds=round(duration, 3),
+        cost_usd=estimate_cost(event.model, event.prompt_tokens, event.completion_tokens),
+        started_at=started_at,
+        level="warning" if empty or event.finish_reason == "length" else "info",
+        finish_reason=event.finish_reason,
+        reasoning_effort=reasoning_effort,
+        reasoning_tokens=event.reasoning_tokens,
+        reasoning_chars=len(event.reasoning or ""),
+        content_chars=len(event.content or ""),
+        first_token_seconds=None
+        if event.first_chunk_seconds is None
+        else round(event.first_chunk_seconds, 3),
+        attempts=event.attempts,
+        generation_id=event.generation_id,
+        provider=event.provider,
+        provider_cost_usd=event.provider_cost,
+        message_count=len(messages),
+        context_chars=estimate_size(messages),
+        tool_names=[call.function.name for call in event.tool_calls if call.type == "function"],
+        turn_id=trace.get("turn_id"),
+        request_id=trace.get("request_id"),
+        iteration=trace.get("iteration"),
+        request_payload=_request_payload(messages, tools, reasoning_effort),
+        response_payload=_response_payload(event),
+    )
+
+
+def _request_payload(
+    messages: list[ChatCompletionMessageParam],
+    tools: list[ChatCompletionToolParam] | None,
+    reasoning_effort: str | None,
+) -> dict[str, object] | None:
+    if not load_telemetry_capture_payloads():
+        return None
+    return {
+        "messages": _without_attachments(messages),
+        "tools": [tool["function"]["name"] for tool in tools or []],
+        "reasoning_effort": reasoning_effort,
+    }
+
+
+def _response_payload(result: ChatResult) -> dict[str, object]:
+    return {
+        "content": result.content,
+        "reasoning": result.reasoning,
+        "tool_calls": [
+            {"id": call.id, "name": call.function.name, "arguments": call.function.arguments}
+            for call in result.tool_calls
+            if call.type == "function"
+        ],
+    }
 
 
 def estimate_size(messages: list[ChatCompletionMessageParam]) -> int:
