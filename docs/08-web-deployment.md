@@ -72,6 +72,18 @@ Docker Compose démarre aussi `forma`, le service 3D construit depuis `forma-stu
 
 Pour mettre Forma à jour, ouvrez les Paramètres du client web : la section Forma liste les versions publiées avec leurs notes, installe celle choisie puis l’active à chaud, sans redémarrage. Triton recharge alors les outils et les instructions du moteur. L’image Docker garde une version embarquée de secours ; reconstruire le service n’efface pas les versions installées, qui sont dans le volume.
 
+## Tritunnel
+
+Docker Compose démarre aussi `tritunnel`, construit depuis la cible `client` du dépôt public [Tritounet1/tritunnel](https://github.com/Tritounet1/tritunnel). Il permet aux modèles de publier un site lancé dans un projet distant à l’adresse `https://<nom>.tunnel.tritounet.fr`, avec les outils `expose_port`, `list_tunnels` et `close_tunnel`.
+
+Le service partage la pile réseau de `workspace` (`network_mode: "service:workspace"`) : son `localhost` est celui des projets, et il sort vers la passerelle par `runner-egress`. Il lance `tritunnel mcp` en mode HTTP sur le port 7070, que Triton joint comme serveur MCP intégré à l’adresse `http://workspace:7070/mcp`. Un seul processus sert toutes les conversations : les tunnels survivent à la fin d’une conversation et aux redémarrages de `triton`, mais pas à un redémarrage de `tritunnel` ou de `workspace`.
+
+1. Renseignez `TRITUNNEL_TOKEN` avec le token de la passerelle (identique à `TRITUNNEL_TOKENS` côté passerelle). Il n’est jamais transmis au conteneur `workspace`, où les modèles exécutent leurs commandes, et Triton ne l’enregistre dans aucun fichier. `TRITUNNEL_SERVER` vaut `https://tunnel.tritounet.fr` par défaut.
+2. Générez le secret partagé entre Triton et le service avec `openssl rand -hex 32` et renseignez-le dans `TRITUNNEL_MCP_TOKEN`. Sans lui, Triton n’active pas l’intégration et le service répond `401`.
+3. Après un changement de `workspace`, redéployez toute l’application Compose : un service attaché au réseau d’un autre conteneur doit être recréé avec lui.
+
+Les outils Tritunnel sont des outils intégrés : ils ne demandent pas de confirmation, comme ceux de Forma. Une page « Tunnel not found » signifie qu’aucun tunnel n’est ouvert sous ce nom, « Local service unreachable » que le site ne répond pas sur le port indiqué.
+
 ## Limites et observabilité
 
 Le profil web refuse par défaut les requêtes de plus de 12 Mio. Ajustez `TRITON_WEB_MAX_REQUEST_BYTES` dans Dokploy si nécessaire. Les requêtes web sont écrites au format JSON dans les logs Docker, avec la méthode, la route, le statut et la durée, sans contenu de conversation.

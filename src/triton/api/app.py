@@ -46,6 +46,7 @@ from triton.remote_workspaces import (
 from triton.storage.projects import load_projects
 from triton.storage.sessions import list_session_ids
 from triton.tools import SNAPSHOT_MAX_AGE_DAYS, purge_expired_snapshots
+from triton.tritunnel import TRITUNNEL_SERVER_NAME, tritunnel_mcp_config
 
 
 class _QuietPollingEndpoints(logging.Filter):
@@ -75,6 +76,15 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         if not connection.connected:
             logging.getLogger("uvicorn").warning(
                 "Forma MCP server not reachable yet (%s), retrying in the background",
+                connection.error,
+            )
+    if state.TRITUNNEL_CONFIG is not None:
+        connection = mcp_client.manager.register_builtin(
+            tritunnel_mcp_config(state.TRITUNNEL_CONFIG)
+        )
+        if not connection.connected:
+            logging.getLogger("uvicorn").warning(
+                "Tritunnel MCP server not reachable yet (%s), retrying in the background",
                 connection.error,
             )
     # orchestrator runs and scheduled tasks both work against a remote
@@ -134,6 +144,8 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         _scheduler_stop_event.set()
     if state.FORMA_CONFIG is not None:
         mcp_client.manager.unregister_builtin(FORMA_SERVER_NAME)
+    if state.TRITUNNEL_CONFIG is not None:
+        mcp_client.manager.unregister_builtin(TRITUNNEL_SERVER_NAME)
     if state.DEPLOYMENT_PROFILE is DeploymentProfile.DESKTOP:
         mcp_client.manager.disconnect_all()
 
