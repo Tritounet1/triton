@@ -18,3 +18,30 @@ export function startChatStream(request: ChatRequest, signal: AbortSignal): Prom
     signal,
   });
 }
+
+export interface TurnSummary {
+  session_id: string;
+  user_message: string;
+  started_at: number;
+  finished_at: number | null;
+  running: boolean;
+  events: number;
+}
+
+export function followTurnStream(sessionId: string, after: number, signal: AbortSignal): Promise<Response> {
+  return fetch(`${API_BASE}/chat/turns/${encodeURIComponent(sessionId)}/stream?after=${String(after)}`, {
+    signal,
+  });
+}
+
+export async function fetchTurn(sessionId: string): Promise<TurnSummary | null> {
+  const response = await fetch(`${API_BASE}/chat/turns/${encodeURIComponent(sessionId)}`);
+  if (!response.ok) throw new Error(`Erreur ${String(response.status)}`);
+  return (await response.json()) as TurnSummary | null;
+}
+
+export async function fetchRunningTurns(): Promise<TurnSummary[]> {
+  const response = await fetch(`${API_BASE}/chat/turns`);
+  if (!response.ok) return [];
+  return (await response.json()) as TurnSummary[];
+}

@@ -9,9 +9,12 @@ import {
 import { API_BASE } from "../api";
 import { type PendingAttachment } from "../chatCommands";
 import {
+  HANDOVER,
   runChatConversationStream,
+  type ChatConversationStreamOptions,
   type PendingConfirmation,
 } from "../chatConversationStream";
+import { fetchRunningTurns, fetchTurn } from "../chatTransport";
 import {
   parseEditFileEdits,
   truncateBeforeTurn,
@@ -48,6 +51,7 @@ interface UseChatStreamOptions {
   loadSessions: () => Promise<Session[]>;
   setFileRefreshTick: Dispatch<SetStateAction<number>>;
   onToolCall?: (tool: string, result: string, sessionId: string | null) => void;
+  reloadHistory?: (sessionId: string) => void;
 }
 
 export function useChatStream({
@@ -57,6 +61,7 @@ export function useChatStream({
   loadSessions,
   setFileRefreshTick,
   onToolCall,
+  reloadHistory,
 }: UseChatStreamOptions) {
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   // IDs of conversations with a send in flight ("" for a brand-new one
@@ -179,6 +184,7 @@ export function useChatStream({
     }
 
     await runChatConversationStream({
+      ...streamOptions(helpers),
       request: {
         session_id: startSessionId,
         message: outgoingText,
@@ -192,6 +198,13 @@ export function useChatStream({
       },
       inFlightModel,
       initialSessionId: startSessionId,
+    });
+  }
+
+  function streamOptions(
+    helpers: StreamSendingHelpers,
+  ): Omit<ChatConversationStreamOptions, "inFlightModel" | "initialSessionId"> {
+    return {
       isDisplayed: (targetSessionId) =>
         displayedSessionIdRef.current === targetSessionId,
       updateMessages: setMessages,
@@ -229,7 +242,55 @@ export function useChatStream({
         notifyIfBackground("Triton a terminé", text);
       },
       onToolCall,
+      onTurnLost: (id) => {
+        if (displayedSessionIdRef.current === id) reloadHistory?.(id);
+      },
+    };
+  }
+
+  async function attachToTurn(
+    targetSessionId: string,
+    helpers: StreamSendingHelpers,
+    historyRequestedAt?: number,
+  ) {
+    const turn = await fetchTurn(targetSessionId).catch(() => null);
+    if (!turn) return;
+    const displayed = displayedSessionIdRef.current === targetSessionId;
+    if (!turn.running) {
+      if (
+        displayed &&
+        historyRequestedAt !== undefined &&
+        turn.finished_at !== null &&
+        turn.finished_at * 1000 > historyRequestedAt
+      ) {
+        reloadHistory?.(targetSessionId);
+      }
+      return;
+    }
+    const previous = abortControllersRef.current.get(targetSessionId);
+    if (previous && !displayed) return;
+    if (displayed) {
+      setMessages((prev) => [
+        ...prev,
+        { kind: "user", text: turn.user_message, time: turn.started_at * 1000 },
+      ]);
+    }
+    const running = runChatConversationStream({
+      ...streamOptions(helpers),
+      inFlightModel: null,
+      initialSessionId: targetSessionId,
     });
+    previous?.abort(HANDOVER);
+    await running;
+  }
+
+  async function attachRunningTurns(helpers: StreamSendingHelpers) {
+    const running = await fetchRunningTurns().catch(() => []);
+    await Promise.all(
+      running
+        .filter((turn) => turn.session_id !== displayedSessionIdRef.current)
+        .map((turn) => attachToTurn(turn.session_id, helpers)),
+    );
   }
 
   // memoized (useCallback): referenced by cancelMessage below, itself in
@@ -362,6 +423,8 @@ export function useChatStream({
     pendingSubagentIdsRef,
     resetForSession,
     sendChatMessage,
+    attachToTurn,
+    attachRunningTurns,
     respondToConfirmation,
     cancelMessage,
   };

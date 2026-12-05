@@ -24,6 +24,7 @@ import subprocess
 import pytest
 
 from triton import mcp_client
+from triton.api import turns
 from triton.storage import logs, sessions, settings, telemetry
 
 
@@ -32,7 +33,9 @@ def _isolate_logs(tmp_path, monkeypatch):
     logs_file = tmp_path / "events.jsonl"
     monkeypatch.setattr(logs, "LOGS_FILE", logs_file)
     monkeypatch.setattr(telemetry, "DB_FILE", tmp_path / "telemetry.db")
+    turns.reset()
     yield
+    turns.reset()
     telemetry.close()
 
 

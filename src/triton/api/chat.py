@@ -10,7 +10,7 @@ from fastapi.responses import StreamingResponse
 from openai.types.chat import ChatCompletionMessageParam
 from pydantic import BaseModel
 
-from triton.api import state
+from triton.api import state, turns
 from triton.api.deps import (
     _require_profile_project_access,
     generate_conversation_title,
@@ -89,7 +89,7 @@ def sse(event: str, data: dict[str, object]) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
-CONFIRMATION_TIMEOUT_SECONDS = 300
+CONFIRMATION_TIMEOUT_SECONDS = 30 * 60
 
 
 class _PendingServerApproval:
@@ -373,6 +373,8 @@ def truncate_before_turn(
 def chat(body: ChatRequest, request: Request) -> StreamingResponse:
     _require_profile_project_access(body.project_id)
     validate_attachments(body.attachments)
+    if body.session_id and turns.is_running(body.session_id):
+        raise HTTPException(409, "a reply is already being generated in this conversation")
     session_path, messages, is_new = resolve_session(body.session_id, body.project_id)
     if body.edit_turn_index is not None:
         messages = truncate_before_turn(messages, body.edit_turn_index)
@@ -394,10 +396,35 @@ def chat(body: ChatRequest, request: Request) -> StreamingResponse:
         stream_kwargs["model_override"] = body.model
         if is_new:
             save_session_model(session_path.stem, body.model)
-    return StreamingResponse(
-        run_chat_stream(session_path, messages, **stream_kwargs),  # type: ignore[arg-type]
-        media_type="text/event-stream",
-    )
+    try:
+        turn = turns.start_turn(
+            session_path.stem,
+            body.message,
+            run_chat_stream(session_path, messages, **stream_kwargs),  # type: ignore[arg-type]
+            request_id=request_id if isinstance(request_id, str) else None,
+        )
+    except turns.TurnBusyError as exc:
+        raise HTTPException(409, "a reply is already being generated in this conversation") from exc
+    return StreamingResponse(turns.follow(turn), media_type="text/event-stream")
+
+
+@router.get("/chat/turns", tags=["Chat"])
+def list_running_turns() -> list[dict[str, object]]:
+    return [turn.summary() for turn in turns.running_turns()]
+
+
+@router.get("/chat/turns/{session_id}", tags=["Chat"])
+def get_turn(session_id: str) -> dict[str, object] | None:
+    turn = turns.get_turn(session_id)
+    return None if turn is None else turn.summary()
+
+
+@router.get("/chat/turns/{session_id}/stream", tags=["Chat"])
+def follow_turn(session_id: str, after: int = 0) -> StreamingResponse:
+    turn = turns.get_turn(session_id)
+    if turn is None:
+        raise HTTPException(404, "no recent reply for this conversation")
+    return StreamingResponse(turns.follow(turn, after), media_type="text/event-stream")
 
 
 @router.post("/chat/confirm", tags=["Chat"])
@@ -420,4 +447,6 @@ def cancel_chat(body: CancelRequest) -> dict[str, bool]:
     interrupt a model call already in flight (see the client-side abort,
     which closes the connection those tokens are streamed to)."""
     state.CANCELLED_SESSIONS.add(body.session_id)
+    if not turns.cancel(body.session_id):
+        state.CANCELLED_SESSIONS.discard(body.session_id)
     return {"ok": True}

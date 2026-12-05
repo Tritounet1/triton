@@ -55,6 +55,8 @@ src/triton/api/
 │                   workspaces, remote MCP tools, snapshots) for the agent loop
 ├── scheduler.py    the scheduled-task poll loop started from the lifespan
 ├── chat.py         Chat: POST /chat (maps agent-loop events to SSE), /chat/confirm, /chat/cancel
+├── turns.py        background turns: a reply keeps running when the client disconnects,
+│                   and a client can resume it from its last event
 ├── images.py       Images
 ├── sessions.py     Sessions: history, title, pin, yolo, model, cost, export, compact, search
 ├── snapshots.py    Sessions: restore points (list, diff, file, restore)

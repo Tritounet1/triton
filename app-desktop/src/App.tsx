@@ -128,8 +128,14 @@ function App() {
     refreshImageModel,
     loadModelCatalogs,
   } = models;
+  const attachToTurnRef = useRef<(id: string, historyRequestedAt: number) => void>(() => undefined);
+  const reloadHistoryRef = useRef<(id: string) => void>(() => undefined);
+  const attachRunningTurnsRef = useRef<() => void>(() => undefined);
   const chat = useChatStream({
     sessionId,
+    reloadHistory: (id) => {
+      reloadHistoryRef.current(id);
+    },
     onSessionCreated: (id) => {
       sessionsApi.markSessionCreated(id);
       const pending = pendingChatModelRef.current;
@@ -220,10 +226,12 @@ function App() {
 
   const loadHistory = useCallback(
     (id: string) => {
+      const requestedAt = Date.now();
       fetch(`${API_BASE}/sessions/${id}`)
         .then((r) => (r.ok ? r.json() : null))
         .then((raw: RawSessionMessage[] | null) => {
           if (raw) setMessages(historyToMessages(raw));
+          attachToTurnRef.current(id, requestedAt);
         })
         .catch((error: unknown) => {
           // session not found server-side: keep local history as-is
@@ -473,6 +481,21 @@ function App() {
       helpers: { markSending, markInFlightModel, moveSendingKey },
     });
   }
+
+  useEffect(() => {
+    const helpers = { markSending, markInFlightModel, moveSendingKey };
+    attachToTurnRef.current = (id, historyRequestedAt) => {
+      void chat.attachToTurn(id, helpers, historyRequestedAt);
+    };
+    reloadHistoryRef.current = loadHistory;
+    attachRunningTurnsRef.current = () => {
+      void chat.attachRunningTurns(helpers);
+    };
+  });
+
+  useEffect(() => {
+    attachRunningTurnsRef.current();
+  }, []);
 
   useEffect(() => {
     sendMessageRef.current = (text: string) => {

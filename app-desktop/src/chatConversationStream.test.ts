@@ -225,3 +225,176 @@ describe("runChatConversationStream", () => {
     expect(trailing.some((m) => m.kind === "assistant" && m.text === "")).toBe(false);
   });
 });
+
+function sseBody(events: string[]): string {
+  return events.join("\n\n") + "\n\n";
+}
+
+function baseOptions(overrides: Partial<Parameters<typeof runChatConversationStream>[0]> = {}) {
+  let messages: ChatMsg[] = [];
+  const markSending = vi.fn();
+  const options: Parameters<typeof runChatConversationStream>[0] = {
+    request: { ...request, session_id: "session-1" },
+    inFlightModel: "model-1",
+    initialSessionId: "session-1",
+    isDisplayed: () => true,
+    updateMessages: (updater) => {
+      messages = updater(messages);
+    },
+    updateSessions: vi.fn(),
+    setSessionCreated: vi.fn(),
+    markSending,
+    markInFlightModel: vi.fn(),
+    moveSendingKey: vi.fn(),
+    setFileRefreshTick: vi.fn(),
+    addPendingSubagent: vi.fn(),
+    setPendingConfirmation: vi.fn(),
+    pendingConfirmations: new Map(),
+    abortControllers: new Map(),
+    onStreamEvent: vi.fn(),
+    onStreamFinished: vi.fn(),
+    refreshSessions: vi.fn(),
+    notifyCompletion: vi.fn(),
+    retryDelay: () => 0,
+    ...overrides,
+  };
+  return { options, messages: () => messages, markSending };
+}
+
+describe("runChatConversationStream resuming", () => {
+  it("picks the turn up after the last event it saw when the connection drops", async () => {
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+      callback(0);
+      return 1;
+    });
+    const followStream = vi.fn(() =>
+      Promise.resolve(
+        new Response(
+          sseBody([
+            'id: 3\nevent: token\ndata: {"text":" monde"}',
+            'id: 4\nevent: done\ndata: {"content":"Bonjour monde","model":"model-1"}',
+            'id: 5\nevent: end\ndata: {}',
+          ]),
+        ),
+      ),
+    );
+    const { options, messages } = baseOptions({
+      startStream: () =>
+        Promise.resolve(
+          new Response(
+            sseBody([
+              'id: 1\nevent: session\ndata: {"session_id":"session-1"}',
+              'id: 2\nevent: token\ndata: {"text":"Bonjour"}',
+            ]),
+          ),
+        ),
+      followStream,
+    });
+
+    await runChatConversationStream(options);
+
+    expect(followStream).toHaveBeenCalledOnce();
+    expect(followStream.mock.calls[0]?.slice(0, 2)).toEqual(["session-1", 2]);
+    expect(messages()).toEqual([
+      expect.objectContaining({ kind: "assistant", text: "Bonjour monde", model: "model-1" }),
+    ]);
+  });
+
+  it("keeps retrying while the network is down", async () => {
+    let calls = 0;
+    const followStream = vi.fn(() => {
+      calls += 1;
+      if (calls < 3) return Promise.reject(new TypeError("Failed to fetch"));
+      return Promise.resolve(new Response(sseBody(['id: 2\nevent: done\ndata: {"content":"ok"}', "id: 3\nevent: end\ndata: {}"])));
+    });
+    const { options, messages } = baseOptions({
+      startStream: () => Promise.resolve(new Response(sseBody(['id: 1\nevent: session\ndata: {"session_id":"session-1"}']))),
+      followStream,
+    });
+
+    await runChatConversationStream(options);
+
+    expect(followStream).toHaveBeenCalledTimes(3);
+    expect(messages()).toEqual([expect.objectContaining({ kind: "assistant", text: "ok" })]);
+  });
+
+  it("reloads the conversation when the server no longer knows the turn", async () => {
+    const onTurnLost = vi.fn();
+    const { options } = baseOptions({
+      startStream: () => Promise.resolve(new Response(sseBody(['id: 1\nevent: session\ndata: {"session_id":"session-1"}']))),
+      followStream: () => Promise.resolve(new Response("{}", { status: 404 })),
+      onTurnLost,
+    });
+
+    await runChatConversationStream(options);
+
+    expect(onTurnLost).toHaveBeenCalledWith("session-1");
+  });
+
+  it("replays a running turn from the start when attaching without a request", async () => {
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+      callback(0);
+      return 1;
+    });
+    const followStream = vi.fn(() =>
+      Promise.resolve(
+        new Response(
+          sseBody([
+            'id: 1\nevent: session\ndata: {"session_id":"session-1"}',
+            'id: 2\nevent: tool_call\ndata: {"tool":"show_map","args":{},"result":"ok"}',
+            'id: 3\nevent: done\ndata: {"content":"Voilà"}',
+            "id: 4\nevent: end\ndata: {}",
+          ]),
+        ),
+      ),
+    );
+    const { options, messages } = baseOptions({ request: undefined, followStream });
+
+    await runChatConversationStream(options);
+
+    expect(followStream.mock.calls[0]?.slice(0, 2)).toEqual(["session-1", 0]);
+    expect(messages().map((message) => message.kind)).toEqual(["tool", "assistant"]);
+  });
+
+  it("hands a conversation over to a new stream without marking it interrupted", async () => {
+    const controllers = new Map<string, AbortController>();
+    let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const { options, messages, markSending } = baseOptions({
+      abortControllers: controllers,
+      startStream: (_request, signal) =>
+        new Promise((resolve, reject) => {
+          signal.addEventListener("abort", () => {
+            reject(signal.reason as Error);
+          });
+          resolve(
+            new Response(
+              new ReadableStream({
+                start(controller) {
+                  streamController = controller;
+                  controller.enqueue(new TextEncoder().encode('id: 1\nevent: session\ndata: {"session_id":"session-1"}\n\n'));
+                },
+                cancel() {
+                  return undefined;
+                },
+              }),
+            ),
+          );
+        }),
+    });
+
+    const running = runChatConversationStream(options);
+    await vi.waitFor(() => {
+      expect(controllers.get("session-1")).toBeDefined();
+    });
+    const replacement = new AbortController();
+    const previous = controllers.get("session-1");
+    controllers.set("session-1", replacement);
+    previous?.abort("handover");
+    streamController?.error(new DOMException("Aborted", "AbortError"));
+    await running;
+
+    expect(messages()).toEqual([]);
+    expect(markSending).not.toHaveBeenCalledWith("session-1", false);
+    expect(controllers.get("session-1")).toBe(replacement);
+  });
+});
