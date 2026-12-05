@@ -15,6 +15,7 @@ import {
   CpuIcon,
   CubeIcon,
   DownloadIcon,
+  GlobeIcon,
   ImageIcon,
   KeyIcon,
   NetworkIcon,
@@ -30,6 +31,8 @@ import { MultiAgentRolesSettings } from "./MultiAgentRolesSettings";
 import { RoleModelsSettings } from "./RoleModelsSettings";
 import { ScheduledTasksSettings } from "./ScheduledTasksSettings";
 import { TavilySettings } from "./TavilySettings";
+import { TritunnelSettings } from "./TritunnelSettings";
+import { useTritunnelEnabled } from "./tritunnelApi";
 
 type SettingsCategory =
   | "api_key"
@@ -43,7 +46,8 @@ type SettingsCategory =
   | "memory"
   | "logs"
   | "backup"
-  | "forma";
+  | "forma"
+  | "tritunnel";
 
 type CategoryGroup = "Général" | "Agents" | "Outils" | "Données";
 
@@ -81,6 +85,7 @@ const CATEGORIES: CategoryDef[] = [
     group: "Outils",
   },
   { id: "forma", label: "Forma", icon: <CubeIcon className="h-4 w-4" />, group: "Outils" },
+  { id: "tritunnel", label: "Tritunnel", icon: <GlobeIcon className="h-4 w-4" />, group: "Outils" },
   {
     id: "scheduled_tasks",
     label: "Tâches récurrentes",
@@ -115,11 +120,16 @@ const WEB_REMOTE_WORKSPACE_CATEGORY_IDS: SettingsCategory[] = [
   "scheduled_tasks",
 ];
 
-function webCategories(remoteWorkspacesEnabled: boolean, formaEnabled: boolean): CategoryDef[] {
+function webCategories(
+  remoteWorkspacesEnabled: boolean,
+  formaEnabled: boolean,
+  tritunnelEnabled: boolean,
+): CategoryDef[] {
   const ids = [
     ...WEB_CATEGORY_IDS,
     ...(remoteWorkspacesEnabled ? WEB_REMOTE_WORKSPACE_CATEGORY_IDS : []),
     ...(formaEnabled ? (["forma"] as SettingsCategory[]) : []),
+    ...(tritunnelEnabled ? (["tritunnel"] as SettingsCategory[]) : []),
   ];
   return CATEGORIES.filter((category) => ids.includes(category.id));
 }
@@ -155,9 +165,10 @@ export function SettingsModal({
     isWebDeployment ? "model" : "api_key",
   );
   const [search, setSearch] = useState("");
+  const tritunnelEnabled = useTritunnelEnabled(isWebDeployment);
   const categories = isWebDeployment
-    ? webCategories(remoteWorkspacesEnabled, formaEnabled)
-    : CATEGORIES.filter((c) => c.id !== "forma");
+    ? webCategories(remoteWorkspacesEnabled, formaEnabled, tritunnelEnabled)
+    : CATEGORIES.filter((c) => c.id !== "forma" && c.id !== "tritunnel");
 
   const filtered = categories.filter((c) =>
     c.label.toLowerCase().includes(search.trim().toLowerCase()),
@@ -244,6 +255,7 @@ export function SettingsModal({
             {category === "logs" && <LogsSettings />}
             {category === "backup" && <BackupSettings />}
             {category === "forma" && <FormaSettings />}
+            {category === "tritunnel" && <TritunnelSettings />}
           </div>
         </div>
       </div>

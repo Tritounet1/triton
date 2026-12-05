@@ -13,6 +13,7 @@ services:
       FORMA_TOKEN: ${FORMA_TOKEN:-}
       TRITUNNEL_MCP_URL: http://workspace:7070/mcp
       TRITUNNEL_MCP_TOKEN: ${TRITUNNEL_MCP_TOKEN:-}
+      TRITUNNEL_CONTROL_URL: http://workspace:7071
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
     expose:
       - "8000"
@@ -50,24 +51,29 @@ services:
 
   tritunnel:
     build:
-      context: https://github.com/Tritounet1/tritunnel.git#main
-      target: client
-    command: ["mcp"]
+      context: ./tritunnel
+      pull: true
     environment:
       TRITUNNEL_SERVER: ${TRITUNNEL_SERVER:-https://tunnel.tritounet.fr}
       TRITUNNEL_TOKEN: ${TRITUNNEL_TOKEN:-}
       TRITUNNEL_MCP_LISTEN: 0.0.0.0:7070
       TRITUNNEL_MCP_TOKEN: ${TRITUNNEL_MCP_TOKEN:-}
+      TRITUNNEL_CONTROL_LISTEN: 0.0.0.0:7071
+      TRITUNNEL_IMAGE: ${TRITUNNEL_IMAGE:-ghcr.io/tritounet1/tritunnel:latest}
     network_mode: "service:workspace"
     depends_on:
       - workspace
+    volumes:
+      - tritunnel-data:/data
     read_only: true
+    tmpfs:
+      - /tmp
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
     pids_limit: 64
-    mem_limit: 128m
+    mem_limit: 192m
     restart: unless-stopped
 
   forma:
@@ -99,6 +105,7 @@ volumes:
   triton-data:
   triton-workspaces:
   forma-data:
+  tritunnel-data:
 
 networks:
   workspace:

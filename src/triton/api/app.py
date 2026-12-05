@@ -34,6 +34,7 @@ from triton.api import (
     snapshots,
     state,
     telemetry,
+    tritunnel,
     web,
 )
 from triton.api.scheduler import _scheduled_tasks_poll_loop, _scheduler_stop_event
@@ -180,6 +181,11 @@ OPENAPI_TAGS = [
         "name": "Forma",
         "description": "The built-in Forma 3D service (web profile): engine versions and the "
         "scenes saved for each conversation.",
+    },
+    {
+        "name": "Tritunnel",
+        "description": "The built-in Tritunnel service (web profile): installed version and "
+        "hot updates from its published image.",
     },
     {
         "name": "Scheduled Tasks",
@@ -357,6 +363,7 @@ def create_app() -> FastAPI:
     app.include_router(snapshots.router)
     app.include_router(mcp.router)
     app.include_router(forma.router)
+    app.include_router(tritunnel.router)
     app.include_router(scheduled_tasks.router)
     app.include_router(projects.router)
     app.include_router(agents.router)

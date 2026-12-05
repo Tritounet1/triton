@@ -74,13 +74,24 @@ Pour mettre Forma à jour, ouvrez les Paramètres du client web : la section For
 
 ## Tritunnel
 
-Docker Compose démarre aussi `tritunnel`, construit depuis la cible `client` du dépôt public [Tritounet1/tritunnel](https://github.com/Tritounet1/tritunnel). Il permet aux modèles de publier un site lancé dans un projet distant à l’adresse `https://<nom>.tunnel.tritounet.fr`, avec les outils `expose_port`, `list_tunnels` et `close_tunnel`.
+Docker Compose démarre aussi `tritunnel`, qui permet aux modèles de publier un site lancé dans un projet distant à l’adresse `https://<nom>.tunnel.tritounet.fr`, avec les outils `expose_port`, `list_tunnels` et `close_tunnel`. Son image est construite depuis `tritunnel/` : elle copie le client publié par le dépôt [Tritounet1/tritunnel](https://github.com/Tritounet1/tritunnel) sur `ghcr.io/tritounet1/tritunnel:latest` et le lance sous un petit superviseur Python.
 
 Le service partage la pile réseau de `workspace` (`network_mode: "service:workspace"`) : son `localhost` est celui des projets, et il sort vers la passerelle par `runner-egress`. Il lance `tritunnel mcp` en mode HTTP sur le port 7070, que Triton joint comme serveur MCP intégré à l’adresse `http://workspace:7070/mcp`. Un seul processus sert toutes les conversations : les tunnels survivent à la fin d’une conversation et aux redémarrages de `triton`, mais pas à un redémarrage de `tritunnel` ou de `workspace`.
 
 1. Renseignez `TRITUNNEL_TOKEN` avec le token de la passerelle (identique à `TRITUNNEL_TOKENS` côté passerelle). Il n’est jamais transmis au conteneur `workspace`, où les modèles exécutent leurs commandes, et Triton ne l’enregistre dans aucun fichier. `TRITUNNEL_SERVER` vaut `https://tunnel.tritounet.fr` par défaut.
 2. Générez le secret partagé entre Triton et le service avec `openssl rand -hex 32` et renseignez-le dans `TRITUNNEL_MCP_TOKEN`. Sans lui, Triton n’active pas l’intégration et le service répond `401`.
 3. Après un changement de `workspace`, redéployez toute l’application Compose : un service attaché au réseau d’un autre conteneur doit être recréé avec lui.
+
+### Mettre Tritunnel à jour
+
+Deux façons, sans redémarrer `triton` :
+
+- **Au déploiement.** `build.pull: true` retélécharge l’image GHCR à chaque construction : un redéploiement Dokploy embarque donc le dernier client publié, sans compiler de Go. Docker Compose ne recrée que les conteneurs dont l’image a changé. Sur le serveur, `docker compose build tritunnel && docker compose up -d tritunnel` fait la même chose pour ce seul service.
+- **À chaud, depuis Triton.** La section Tritunnel des Paramètres du client web affiche la version qui tourne. « Vérifier les mises à jour » télécharge le client de la dernière image publiée et le compare, octet par octet, à celui qui tourne. « Mettre à jour » l’installe dans le volume `tritunnel-data` et relance seulement le processus `tritunnel mcp` ; Triton se reconnecte alors au serveur MCP et recharge ses outils. Si le binaire est identique, rien n’est redémarré. « Revenir à la version intégrée » efface la version installée.
+
+Une version installée à chaud survit aux redémarrages du conteneur. Elle est abandonnée dès qu’un déploiement apporte un autre client intégré, pour que l’image redevienne la référence. Toute mise à jour ferme les tunnels ouverts, qui vivent dans le processus.
+
+Le superviseur écoute sur le port 7071 de `workspace`, protégé par le même `TRITUNNEL_MCP_TOKEN`, et Triton le joint par `TRITUNNEL_CONTROL_URL` (`http://workspace:7071`). Sans cette variable, la section des Paramètres indique que les mises à jour à chaud ne sont pas configurées. `TRITUNNEL_IMAGE` change l’image suivie, par exemple pour figer un tag `sha-…`. Un client qui s’arrête est relancé automatiquement.
 
 Les outils Tritunnel sont des outils intégrés : ils ne demandent pas de confirmation, comme ceux de Forma. Une page « Tunnel not found » signifie qu’aucun tunnel n’est ouvert sous ce nom, « Local service unreachable » que le site ne répond pas sur le port indiqué.
 
