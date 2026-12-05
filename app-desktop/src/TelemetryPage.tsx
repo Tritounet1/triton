@@ -328,13 +328,14 @@ export function TelemetryPage({ onBack, onOpenSession, route }: TelemetryPagePro
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-ground">
-      <header className="flex flex-col gap-3 border-b border-line bg-surface px-6 pt-3">
-        <div className="flex flex-wrap items-center gap-3">
+      <header className="flex flex-col gap-3 border-b border-line bg-surface px-3 pt-2 sm:px-6 sm:pt-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <IconButton label="Retour" icon={<ArrowLeftIcon />} variant="ghost" size="sm" onClick={onBack} />
           <div className="min-w-0 flex-1">
             <h1 className="text-[16px] font-semibold tracking-tight">Journal</h1>
-            <p className="truncate text-[12px] text-ink-tertiary">Requêtes, tours, appels modèle et outils, erreurs : tout ce que fait Triton, minuté.</p>
+            <p className="hidden truncate text-[12px] text-ink-tertiary sm:block">Requêtes, tours, appels modèle et outils, erreurs : tout ce que fait Triton, minuté.</p>
           </div>
+          <div className="order-last flex w-full items-center gap-2 sm:order-none sm:w-auto sm:gap-3">
           <button
             type="button"
             aria-pressed={live}
@@ -355,10 +356,11 @@ export function TelemetryPage({ onBack, onOpenSession, route }: TelemetryPagePro
           >
             {PERIODS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
           </select>
+          </div>
           <IconButton label="Actualiser" icon={<RefreshIcon />} variant="ghost" size="sm" onClick={refresh} />
           <IconButton label="Réglages du journal" icon={<GearIcon />} variant="ghost" size="sm" onClick={() => { setSettingsOpen(true); }} />
         </div>
-        <nav className="-mb-px flex gap-5" aria-label="Sections du journal">
+        <nav className="-mb-px flex gap-5 overflow-x-auto" aria-label="Sections du journal">
           {TABS.map((item) => (
             <button
               key={item.value}
@@ -367,7 +369,7 @@ export function TelemetryPage({ onBack, onOpenSession, route }: TelemetryPagePro
               onClick={() => {
                 go({ tab: item.value, sessionId: null });
               }}
-              className={`border-b-2 pb-2.5 text-[13px] font-medium transition-colors ${
+              className={`shrink-0 border-b-2 pb-2.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
                 tab === item.value ? "border-ink text-primary" : "border-transparent text-ink-secondary hover:text-primary"
               }`}
             >

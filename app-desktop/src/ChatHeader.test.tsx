@@ -55,4 +55,14 @@ describe("ChatHeader", () => {
     await user.click(screen.getByRole("button", { name: "Masquer le panneau" }));
     expect(onTogglePanel).toHaveBeenCalledOnce();
   });
+  it("opens the menu from a compact mobile header", async () => {
+    const onOpenMenu = vi.fn();
+    renderHeader({ isMobile: true, onOpenMenu, status: "awaiting", showPanelToggle: false });
+    await userEvent.click(screen.getByRole("button", { name: "Ouvrir le menu" }));
+    expect(onOpenMenu).toHaveBeenCalledOnce();
+    expect(screen.getByRole("status", { name: "Attend ton accord" })).toBeInTheDocument();
+    expect(screen.queryByText("z-ai/glm-5.3-flash")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Afficher le panneau" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Masquer le panneau" })).toBeNull();
+  });
 });

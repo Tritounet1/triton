@@ -23,6 +23,7 @@ interface AppSidebarProps {
   sendingSessionIds: Set<string>;
   sessions: ReturnType<typeof useSessions>;
   projects: ReturnType<typeof useProjects>;
+  isMobile?: boolean;
 }
 
 export function AppSidebar({
@@ -40,6 +41,7 @@ export function AppSidebar({
   sendingSessionIds,
   sessions,
   projects,
+  isMobile = false,
 }: AppSidebarProps) {
   const sidebarHeader = SidebarHeader({
     usesMacTitlebarOverlay,
@@ -50,6 +52,7 @@ export function AppSidebar({
     onOpenJournal,
     isJournalOpen,
     onNewConversation: sessions.startNewSession,
+    isMobile,
   });
 
   return (

@@ -12,6 +12,7 @@ interface SidebarHeaderProps {
   onOpenJournal: () => void;
   isJournalOpen: boolean;
   onNewConversation: () => void;
+  isMobile?: boolean;
 }
 
 const SHORTCUT_PREFIX =
@@ -26,7 +27,9 @@ export function SidebarHeader({
   onOpenJournal,
   isJournalOpen,
   onNewConversation,
+  isMobile = false,
 }: SidebarHeaderProps) {
+  const rowHeight = isMobile ? "h-11" : "h-[34px]";
   return {
     header: (
       <SideNavHeading
@@ -34,7 +37,7 @@ export function SidebarHeader({
         subheading={isWebDeployment ? "Instance web" : "Application locale"}
         icon={<Avatar src="/default-logo.png" name="Triton" size={32} />}
         headerEndContent={
-          !usesMacTitlebarOverlay && (
+          !usesMacTitlebarOverlay && !isMobile && (
             <IconButton
               label={sidebarCollapsed ? "Épingler ouverte" : "Fermer la barre latérale"}
               icon={<SidebarIcon />}
@@ -51,26 +54,26 @@ export function SidebarHeader({
         <button
           type="button"
           onClick={onNewConversation}
-          className="flex h-9 w-full items-center gap-2 rounded-[9px] bg-ink px-3 text-sm font-medium text-surface transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          className={`flex ${isMobile ? "h-11" : "h-9"} w-full items-center gap-2 rounded-[9px] bg-ink px-3 text-sm font-medium text-surface transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand`}
         >
           <PlusIcon className="h-4 w-4" />
           <span className="flex-1 text-left">Nouvelle conversation</span>
-          <kbd className="triton-kbd border-none px-0 opacity-70">{SHORTCUT_PREFIX}N</kbd>
+          {!isMobile && <kbd className="triton-kbd border-none px-0 opacity-70">{SHORTCUT_PREFIX}N</kbd>}
         </button>
         <button
           type="button"
           onClick={onSearch}
-          className="mt-1 flex h-[34px] w-full items-center gap-2 rounded-[9px] px-3 text-sm text-ink transition-colors hover:bg-overlay-hover focus-visible:outline-2 focus-visible:outline-brand"
+          className={`mt-1 flex ${rowHeight} w-full items-center gap-2 rounded-[9px] px-3 text-sm text-ink transition-colors hover:bg-overlay-hover focus-visible:outline-2 focus-visible:outline-brand`}
         >
           <SearchIcon className="h-4 w-4 text-ink-secondary" />
           <span className="flex-1 text-left">Rechercher</span>
-          <kbd className="triton-kbd border-none px-0 text-ink-tertiary opacity-100">{SHORTCUT_PREFIX}K</kbd>
+          {!isMobile && <kbd className="triton-kbd border-none px-0 text-ink-tertiary opacity-100">{SHORTCUT_PREFIX}K</kbd>}
         </button>
         <button
           type="button"
           onClick={onOpenJournal}
           aria-current={isJournalOpen ? "page" : undefined}
-          className={`flex h-[34px] w-full items-center gap-2 rounded-[9px] px-3 text-sm text-ink transition-colors hover:bg-overlay-hover focus-visible:outline-2 focus-visible:outline-brand ${
+          className={`flex ${rowHeight} w-full items-center gap-2 rounded-[9px] px-3 text-sm text-ink transition-colors hover:bg-overlay-hover focus-visible:outline-2 focus-visible:outline-brand ${
             isJournalOpen ? "bg-selected" : ""
           }`}
         >

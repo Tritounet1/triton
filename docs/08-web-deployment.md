@@ -95,6 +95,12 @@ Le superviseur écoute sur le port 7071 de `workspace`, protégé par le même `
 
 Les outils Tritunnel sont des outils intégrés : ils ne demandent pas de confirmation, comme ceux de Forma. Une page « Tunnel not found » signifie qu’aucun tunnel n’est ouvert sous ce nom, « Local service unreachable » que le site ne répond pas sur le port indiqué.
 
+## Installer Triton sur iPhone
+
+L'instance web s'installe comme une app (PWA). Ouvre l'adresse de l'instance dans Safari, connecte-toi, puis Partager → « Sur l'écran d'accueil ». Triton s'ouvre alors en plein écran, sans barre Safari, avec sa propre icône.
+
+Le manifest (`/manifest.webmanifest`) et les icônes (`/icons/…`) sont servis sans connexion, parce que l'iPhone les télécharge sans les cookies de session. Le reste de l'API reste privé. Sous 768 px de large, l'interface passe en mode mobile : la barre latérale devient un menu, le panneau de droite et les réglages s'ouvrent en plein écran.
+
 ## Limites et observabilité
 
 Le profil web refuse par défaut les requêtes de plus de 12 Mio. Ajustez `TRITON_WEB_MAX_REQUEST_BYTES` dans Dokploy si nécessaire. Les requêtes web sont écrites au format JSON dans les logs Docker, avec la méthode, la route, le statut et la durée, sans contenu de conversation.

@@ -16,6 +16,7 @@ import {
   type PendingTextAttachment,
 } from "./composerAttachments";
 import { composerTriggers } from "./composerTriggers";
+import { useIsMobile } from "./hooks/useIsMobile";
 import { type ChatModelInfo, type ImageModelInfo } from "./hooks/useModelSettings";
 import { ChevronRightIcon, FileIcon, ImageIcon, PinIcon, PlusIcon, XIcon } from "./icons";
 import { modelAvatar } from "./modelFamilies";
@@ -73,6 +74,7 @@ export function ChatComposerBar({
   onOneShotImageModelChange,
 }: ChatComposerBarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const isMobile = useIsMobile();
   const attachAccept = attachmentAccept(supportsImages, supportsFiles);
   const attachLabel = attachmentLabel(supportsImages, supportsFiles);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
@@ -92,7 +94,7 @@ export function ChatComposerBar({
       onSubmit={onSubmit}
       onStop={onStop}
       isStopShown={sending}
-      placeholder={imageMode ? "Décrire l’image à générer…" : "Écris à Triton… (/ pour les commandes)"}
+      placeholder={imageMode ? "Décrire l’image à générer…" : isMobile ? "Écris à Triton…" : "Écris à Triton… (/ pour les commandes)"}
       // sending is deliberately NOT here: isDisabled greys the
       // whole composer out (opacity 0.6) and makes its input
       // non-editable (contentEditable=false) - there's no
@@ -103,10 +105,10 @@ export function ChatComposerBar({
       // has to be resolved first.
       isDisabled={isDisabled}
       elevation="none"
-      className="rounded-2xl shadow-composer"
+      className={isMobile ? "rounded-[20px] shadow-composer" : "rounded-2xl shadow-composer"}
       input={<ChatComposerInput triggers={composerTriggers} />}
       style={
-        { "--_chat-composer-padding": "16px", "--_chat-composer-radius": "16px" } as CSSProperties
+        { "--_chat-composer-padding": isMobile ? "12px" : "16px", "--_chat-composer-radius": isMobile ? "20px" : "16px" } as CSSProperties
       }
       drawer={
         pendingAttachments.length > 0 ||
@@ -239,7 +241,7 @@ export function ChatComposerBar({
                 ? `${conversationChatModel} · modèle fixé pour cette conversation`
                 : (pickerValue ?? pickerDefault ?? undefined)
             }
-            className="flex h-[30px] min-w-0 max-w-56 items-center gap-1.5 rounded-lg border border-transparent px-2 font-mono text-xs text-ink-secondary outline-none hover:bg-raised focus-visible:border-brand"
+            className="flex h-[34px] min-w-0 max-w-[9.5rem] items-center sm:h-[30px] sm:max-w-56 gap-1.5 rounded-lg border border-transparent px-2 font-mono text-xs text-ink-secondary outline-none hover:bg-raised focus-visible:border-brand"
             onClick={(event) => {
               event.stopPropagation();
               setIsPickerOpen(true);

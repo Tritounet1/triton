@@ -25,6 +25,12 @@ TRITUNNEL_CONFIG = load_tritunnel_config() if DEPLOYMENT_PROFILE is DeploymentPr
 WEB_AUTH_PUBLIC_PATHS = {"/", "/auth/login", "/auth/session", "/health"}
 WEB_FRONTEND_DIR = Path(__file__).resolve().parents[3] / "app-desktop" / "dist"
 WEB_PAGE_PATHS = ("/c", "/recherche", "/taches", "/journal")
+WEB_PUBLIC_ASSET_PATHS = {"/manifest.webmanifest", "/default-logo.png"}
+WEB_PUBLIC_ASSET_PREFIXES = ("/assets/", "/icons/")
+
+
+def is_web_public_asset(path: str) -> bool:
+    return path in WEB_PUBLIC_ASSET_PATHS or path.startswith(WEB_PUBLIC_ASSET_PREFIXES)
 
 
 def is_web_page_path(path: str) -> bool:

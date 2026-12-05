@@ -18,7 +18,7 @@ import {
   type RawSessionMessage,
 } from "./chatMessages";
 import { ChatSidePanel, type OpenFormaScene } from "./ChatSidePanel";
-import { navigate, useRoute } from "./router";
+import { navigate, onRouteChange, useRoute } from "./router";
 import { ChatThread } from "./ChatThread";
 import {
   attachmentsFromUserMessage,
@@ -29,6 +29,7 @@ import { type OpenFile } from "./fileViewer";
 import { useBackgroundTasks } from "./hooks/useBackgroundTasks";
 import { useChatStream } from "./hooks/useChatStream";
 import { useComposerAttachments } from "./hooks/useComposerAttachments";
+import { useIsMobile } from "./hooks/useIsMobile";
 import { useLayoutPreferences } from "./hooks/useLayoutPreferences";
 import { useModelSettings } from "./hooks/useModelSettings";
 import { useProjects } from "./hooks/useProjects";
@@ -40,6 +41,7 @@ import { useFormaStatus } from "./useFormaStatus";
 import { HomeHero } from "./HomeHero";
 import { FileIcon } from "./icons";
 import { ImagePreviewDialog } from "./ImagePreviewDialog";
+import { MobileSheet } from "./MobileSheet";
 import { ModelComparisonModal } from "./ModelComparisonModal";
 import { NewProjectModal } from "./NewProjectModal";
 import { notifyIfBackground } from "./notifications";
@@ -108,6 +110,35 @@ function App() {
   const [formaScene, setFormaScene] = useState<OpenFormaScene | null>(null);
   const formaEnabled = useFormaStatus();
   const layout = useLayoutPreferences();
+  const isMobile = useIsMobile();
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
+  const isPanelOpen = isMobile ? mobilePanelOpen : layout.isSidePanelOpen;
+
+  function openPanel() {
+    if (isMobile) setMobilePanelOpen(true);
+    else layout.openSidePanel();
+  }
+
+  function togglePanel() {
+    if (isMobile) setMobilePanelOpen((open) => !open);
+    else layout.toggleSidePanel();
+  }
+
+  useEffect(
+    () =>
+      onRouteChange(() => {
+        setMobileNavOpen(false);
+        setMobilePanelOpen(false);
+      }),
+    [],
+  );
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = layout.themeMode;
+    const color = layout.themeMode === "dark" ? "#17181b" : "#ffffff";
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", color);
+  }, [layout.themeMode]);
 
   const sessionsApi = useSessions({
     onConversationReset: resetConversation,
@@ -151,7 +182,7 @@ function App() {
       const scene = parseShowSceneResult(result);
       if (!scene) return;
       setFormaScene({ sessionId: toolSessionId, sceneId: scene.sceneId });
-      layout.openSidePanel();
+      openPanel();
     },
   });
   const {
@@ -523,8 +554,30 @@ function App() {
     };
   }, [startNewSession]);
 
+  const closeMobileNav = () => {
+    setMobileNavOpen(false);
+  };
+  const sidebarSessions = isMobile
+    ? {
+        ...sessionsApi,
+        switchSession: (id: string) => {
+          closeMobileNav();
+          sessionsApi.switchSession(id);
+        },
+        startNewSession: () => {
+          closeMobileNav();
+          sessionsApi.startNewSession();
+        },
+        startProjectSession: (projectId: string) => {
+          closeMobileNav();
+          sessionsApi.startProjectSession(projectId);
+        },
+      }
+    : sessionsApi;
+
   const sideNavElement = (
     <AppSidebar
+      isMobile={isMobile}
       usesMacTitlebarOverlay={usesMacTitlebarOverlay}
       sidebarCollapsed={layout.sidebarCollapsed}
       onToggleSidebar={layout.toggleSidebar}
@@ -536,12 +589,13 @@ function App() {
       themeMode={layout.themeMode}
       onToggleTheme={layout.toggleTheme}
       onOpenSettings={() => {
+        closeMobileNav();
         setSettingsOpen(true);
       }}
       showProjects={capabilities.projects}
       showSubagents={capabilities.subagents}
       sendingSessionIds={chat.sendingSessionIds}
-      sessions={sessionsApi}
+      sessions={sidebarSessions}
       projects={projectsApi}
     />
   );
@@ -556,7 +610,7 @@ function App() {
           />
         )}
         <div className="min-h-0 flex-1">
-          {layout.sidebarCollapsed && (
+          {!isMobile && layout.sidebarCollapsed && (
             <div
               className={`fixed bottom-0 left-0 z-40 w-2 ${
                 usesMacTitlebarOverlay ? "top-[44px]" : "top-0"
@@ -566,7 +620,7 @@ function App() {
               }}
             />
           )}
-          {layout.sidebarCollapsed && layout.sidebarPeeking && (
+          {!isMobile && layout.sidebarCollapsed && layout.sidebarPeeking && (
             <div
               className={`fixed bottom-0 left-0 z-50 shadow-2xl ${
                 usesMacTitlebarOverlay ? "top-[44px]" : "top-0"
@@ -581,7 +635,9 @@ function App() {
           <AppShell
             variant="elevated"
             height="fill"
-            sideNav={layout.sidebarCollapsed ? undefined : sideNavElement}
+            style={{ height: "100%" }}
+            sideNav={isMobile || !layout.sidebarCollapsed ? sideNavElement : undefined}
+            mobileNav={{ hasToggle: false, isOpen: mobileNavOpen, onOpenChange: setMobileNavOpen }}
           >
             {route.page === "task" && (
               <TaskView key={route.taskId} taskId={route.taskId} onBack={openChat} />
@@ -636,8 +692,18 @@ function App() {
                   status={pendingConfirmation ? "awaiting" : sending ? "running" : "idle"}
                   model={effectiveModel}
                   yoloEnabled={models.yoloEnabled}
-                  isPanelOpen={layout.isSidePanelOpen}
-                  onTogglePanel={layout.toggleSidePanel}
+                  isPanelOpen={isPanelOpen}
+                  onTogglePanel={togglePanel}
+                  isMobile={isMobile}
+                  showPanelToggle={
+                    !isMobile ||
+                    (capabilities.projects && activeProject !== null) ||
+                    tasks.backgroundTasks.length > 0 ||
+                    (formaEnabled && formaScene?.sessionId === sessionId)
+                  }
+                  onOpenMenu={() => {
+                    setMobileNavOpen(true);
+                  }}
                   onOpenJournal={
                     sessionId
                       ? () => {
@@ -649,18 +715,18 @@ function App() {
                     formaEnabled && sessionId && latestScene
                       ? () => {
                           setFormaScene({ sessionId, sceneId: latestScene.sceneId });
-                          layout.openSidePanel();
+                          openPanel();
                         }
                       : undefined
                   }
                   isFormaSceneOpen={
-                    layout.isSidePanelOpen && formaEnabled && formaScene?.sessionId === sessionId
+                    isPanelOpen && formaEnabled && formaScene?.sessionId === sessionId
                   }
                 />
                 <ChatLayout
                   ref={scroll.chatScrollRef}
                   density="spacious"
-                  style={{ marginBottom: 52 }}
+                  style={{ marginBottom: isMobile ? "max(calc(env(safe-area-inset-bottom, 0px) - 10px), 0px)" : 52 }}
                   className="min-h-0 min-w-0 flex-1"
                   emptyState={
                     <HomeHero
@@ -737,7 +803,7 @@ function App() {
                         formaEnabled && sessionId
                           ? (sceneId) => {
                               setFormaScene({ sessionId, sceneId });
-                              layout.openSidePanel();
+                              openPanel();
                             }
                           : undefined
                       }
@@ -761,27 +827,34 @@ function App() {
                   )}
                 </ChatLayout>
                 </div>
-                {!layout.isSidePanelOpen ? null : (
-                  <ChatSidePanel
-                    showProjects={capabilities.projects}
-                    showSnapshots={capabilities.snapshots}
-                    activeProject={activeProject}
-                    openFile={openFile}
-                    onOpenFile={setOpenFile}
-                    fileRefreshTick={fileRefreshTick}
-                    sessionId={sessionId}
-                    onOpenHistory={() => {
-                      if (sessionId) navigate({ page: "history", sessionId });
+                {!isPanelOpen ? null : (
+                  <MobileSheet
+                    isMobile={isMobile}
+                    onClose={() => {
+                      setMobilePanelOpen(false);
                     }}
-                    tasks={tasks.backgroundTasks}
-                    onOpenTask={openTask}
-                    onStopTask={tasks.stopTask}
-                    onDeleteTask={tasks.deleteTask}
-                    formaScene={formaEnabled && formaScene?.sessionId === sessionId ? formaScene : null}
-                    onCloseFormaScene={() => {
-                      setFormaScene(null);
-                    }}
-                  />
+                  >
+                    <ChatSidePanel
+                      showProjects={capabilities.projects}
+                      showSnapshots={capabilities.snapshots}
+                      activeProject={activeProject}
+                      openFile={openFile}
+                      onOpenFile={setOpenFile}
+                      fileRefreshTick={fileRefreshTick}
+                      sessionId={sessionId}
+                      onOpenHistory={() => {
+                        if (sessionId) navigate({ page: "history", sessionId });
+                      }}
+                      tasks={tasks.backgroundTasks}
+                      onOpenTask={openTask}
+                      onStopTask={tasks.stopTask}
+                      onDeleteTask={tasks.deleteTask}
+                      formaScene={formaEnabled && formaScene?.sessionId === sessionId ? formaScene : null}
+                      onCloseFormaScene={() => {
+                        setFormaScene(null);
+                      }}
+                    />
+                  </MobileSheet>
                 )}
               </div>
             )}

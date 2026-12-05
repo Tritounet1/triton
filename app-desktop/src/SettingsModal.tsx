@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Dialog } from "@astryxdesign/core/Dialog";
+import { Button } from "@astryxdesign/core/Button";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Item } from "@astryxdesign/core/Item";
 import { Text } from "@astryxdesign/core/Text";
@@ -22,6 +23,7 @@ import {
   PlugIcon,
   SearchIcon,
   XIcon,
+  ArrowLeftIcon,
 } from "./icons";
 import { LogsSettings } from "./LogsSettings";
 import { McpSettings } from "./McpSettings";
@@ -32,6 +34,7 @@ import { RoleModelsSettings } from "./RoleModelsSettings";
 import { ScheduledTasksSettings } from "./ScheduledTasksSettings";
 import { TavilySettings } from "./TavilySettings";
 import { TritunnelSettings } from "./TritunnelSettings";
+import { useIsMobile } from "./hooks/useIsMobile";
 import { useTritunnelEnabled } from "./tritunnelApi";
 
 type SettingsCategory =
@@ -165,6 +168,14 @@ export function SettingsModal({
     isWebDeployment ? "model" : "api_key",
   );
   const [search, setSearch] = useState("");
+  const isMobile = useIsMobile();
+  const [mobileDetail, setMobileDetail] = useState(false);
+  const showList = !isMobile || !mobileDetail;
+  const showDetail = !isMobile || mobileDetail;
+  const close = () => {
+    setMobileDetail(false);
+    onClose();
+  };
   const tritunnelEnabled = useTritunnelEnabled(isWebDeployment);
   const categories = isWebDeployment
     ? webCategories(remoteWorkspacesEnabled, formaEnabled, tritunnelEnabled)
@@ -178,7 +189,7 @@ export function SettingsModal({
     <Dialog
       isOpen={isOpen}
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open) close();
       }}
       purpose="info"
       width={1040}
@@ -186,78 +197,105 @@ export function SettingsModal({
       padding={0}
       aria-label="Paramètres"
     >
-      <div className="flex h-[720px] max-h-[85dvh]">
-        <div className="flex w-60 shrink-0 flex-col overflow-y-auto border-r border-line bg-ground px-3 py-[18px]">
-          <h2 className="m-0 mb-3.5 px-2 text-base font-semibold text-ink">Réglages</h2>
-          <TextInput
-            value={search}
-            onChange={setSearch}
-            placeholder="Rechercher"
-            isLabelHidden
-            label="Rechercher un réglage"
-            size="sm"
-            startIcon={<SearchIcon className="h-4 w-4 text-secondary" />}
-            className="mb-4"
-          />
-          <div className="flex flex-col gap-3.5">
-            {GROUPS.map((group) => {
-              const items = filtered.filter((c) => c.group === group);
-              if (items.length === 0) return null;
-              return (
-                <div key={group} className="flex flex-col gap-px">
-                  <Text
-                    size="2xs"
-                    color="secondary"
-                    weight="medium"
-                    className="mb-1 block px-2.5"
-                  >
-                    {group}
-                  </Text>
-                  {items.map((c) => (
-                    <Item
-                      key={c.id}
-                      label={c.label}
-                      startContent={c.icon}
-                      isSelected={category === c.id}
-                      density="compact"
-                      onClick={() => {
-                        setCategory(c.id);
-                      }}
-                    />
-                  ))}
-                </div>
-              );
-            })}
+      <div className={isMobile ? "flex h-[85dvh]" : "flex h-[720px] max-h-[85dvh]"}>
+        {showList && (
+          <div
+            className={`flex shrink-0 flex-col overflow-y-auto bg-ground px-3 py-[18px] ${
+              isMobile ? "w-full" : "w-60 border-r border-line"
+            }`}
+          >
+            <div className="mb-3.5 flex items-center justify-between gap-2 px-2">
+              <h2 className="m-0 text-base font-semibold text-ink">Réglages</h2>
+              {isMobile && <IconButton label="Fermer" icon={<XIcon />} variant="ghost" size="lg" onClick={close} />}
+            </div>
+            <TextInput
+              value={search}
+              onChange={setSearch}
+              placeholder="Rechercher"
+              isLabelHidden
+              label="Rechercher un réglage"
+              size="sm"
+              startIcon={<SearchIcon className="h-4 w-4 text-secondary" />}
+              className="mb-4"
+            />
+            <div className="flex flex-col gap-3.5">
+              {GROUPS.map((group) => {
+                const items = filtered.filter((c) => c.group === group);
+                if (items.length === 0) return null;
+                return (
+                  <div key={group} className="flex flex-col gap-px">
+                    <Text
+                      size="2xs"
+                      color="secondary"
+                      weight="medium"
+                      className="mb-1 block px-2.5"
+                    >
+                      {group}
+                    </Text>
+                    {items.map((c) => (
+                      <Item
+                        key={c.id}
+                        label={c.label}
+                        startContent={c.icon}
+                        isSelected={category === c.id}
+                        density={isMobile ? "balanced" : "compact"}
+                        onClick={() => {
+                          setCategory(c.id);
+                          setMobileDetail(true);
+                        }}
+                      />
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
 
-        <div className="relative min-w-0 flex-1 overflow-y-auto bg-surface px-8 py-[26px]">
-          <IconButton
-            label="Fermer"
-            icon={<XIcon />}
-            variant="ghost"
-            size="sm"
-            onClick={onClose}
-            className="absolute right-4 top-4"
-          />
-          <div key={category} className="animate-fade-in">
-            {category === "api_key" && <ApiKeySettings />}
-            {category === "tavily" && <TavilySettings />}
-            {category === "model" && <ModelSettings onModelChanged={onModelChanged} />}
-            {category === "image_generation" && (
-              <ImageGenerationSettings onModelChanged={onImageModelChanged} />
+        {showDetail && (
+          <div className={`relative min-w-0 flex-1 overflow-y-auto bg-surface ${isMobile ? "px-4 py-3" : "px-8 py-[26px]"}`}>
+            {isMobile ? (
+              <div className="-mx-1 mb-3 flex items-center justify-between">
+                <Button
+                  label="Réglages"
+                  icon={<ArrowLeftIcon />}
+                  variant="ghost"
+                  size="md"
+                  onClick={() => {
+                    setMobileDetail(false);
+                  }}
+                />
+                <IconButton label="Fermer" icon={<XIcon />} variant="ghost" size="lg" onClick={close} />
+              </div>
+            ) : (
+              <IconButton
+                label="Fermer"
+                icon={<XIcon />}
+                variant="ghost"
+                size="sm"
+                onClick={close}
+                className="absolute right-4 top-4"
+              />
             )}
-            {category === "multi_agent_roles" && <MultiAgentRolesSettings />}
-            {category === "role_models" && <RoleModelsSettings />}
-            {category === "mcp" && <McpSettings />}
-            {category === "scheduled_tasks" && <ScheduledTasksSettings />}
-            {category === "memory" && <MemorySettings />}
-            {category === "logs" && <LogsSettings />}
-            {category === "backup" && <BackupSettings />}
-            {category === "forma" && <FormaSettings />}
-            {category === "tritunnel" && <TritunnelSettings />}
+            <div key={category} className="animate-fade-in">
+              {category === "api_key" && <ApiKeySettings />}
+              {category === "tavily" && <TavilySettings />}
+              {category === "model" && <ModelSettings onModelChanged={onModelChanged} />}
+              {category === "image_generation" && (
+                <ImageGenerationSettings onModelChanged={onImageModelChanged} />
+              )}
+              {category === "multi_agent_roles" && <MultiAgentRolesSettings />}
+              {category === "role_models" && <RoleModelsSettings />}
+              {category === "mcp" && <McpSettings />}
+              {category === "scheduled_tasks" && <ScheduledTasksSettings />}
+              {category === "memory" && <MemorySettings />}
+              {category === "logs" && <LogsSettings />}
+              {category === "backup" && <BackupSettings />}
+              {category === "forma" && <FormaSettings />}
+              {category === "tritunnel" && <TritunnelSettings />}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </Dialog>
   );

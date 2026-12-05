@@ -555,6 +555,27 @@ def test_web_profile_keeps_api_routes_private_next_to_page_urls(monkeypatch, tmp
     assert lookalike.status_code == 401
 
 
+def test_web_profile_serves_the_app_manifest_and_icons_before_login(monkeypatch, tmp_path):
+    monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
+    monkeypatch.setattr(state, "WEB_AUTH_CONFIG", _web_auth_config())
+    (tmp_path / "manifest.webmanifest").write_text('{"name": "Triton"}')
+    (tmp_path / "icons").mkdir()
+    (tmp_path / "icons" / "apple-touch-icon.png").write_bytes(b"icon")
+    (tmp_path / "anthropic-logo.png").write_bytes(b"logo")
+    monkeypatch.setattr(state, "WEB_FRONTEND_DIR", tmp_path)
+
+    with TestClient(server.app) as client:
+        manifest = client.get("/manifest.webmanifest")
+        icon = client.get("/icons/apple-touch-icon.png")
+        private_image = client.get("/anthropic-logo.png")
+
+    assert manifest.status_code == 200
+    assert manifest.headers["content-type"].startswith("application/manifest+json")
+    assert icon.status_code == 200
+    assert icon.content == b"icon"
+    assert private_image.status_code == 401
+
+
 def test_web_profile_serves_frontend_images_after_login(monkeypatch, tmp_path):
     monkeypatch.setattr(state, "DEPLOYMENT_PROFILE", DeploymentProfile.WEB)
     monkeypatch.setattr(state, "WEB_AUTH_CONFIG", _web_auth_config())
